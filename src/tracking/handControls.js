@@ -1,9 +1,10 @@
 /**
- * MediaPipe Gesture Recognizer + Face Landmarker → move intents.
+ * MediaPipe Gesture Recognizer + Face Landmarker → move intents + drills.
  *
- * Drive:  open palm → closed fist (near center) = walk forward
+ * Drive:  closed fist (90%+) = walk forward
  * Steer:  slide both hands left / right = strafe
  * Head:   nod up / down for stop exercises
+ * Drills: fist, open palm, thumb up, victory, wave, hold
  */
 
 import {
@@ -13,26 +14,25 @@ import {
 } from '@mediapipe/tasks-vision';
 
 const T = {
-  /** MediaPipe min score to even return a gesture label. */
   modelScoreThreshold: 0.22,
   /** Closed_Fist at 90%+ — keep this; loosen everything else around it. */
   closedScore: 0.9,
-  /** Stay walking if confidence dips briefly after a 90% lock. */
   keepClosedScore: 0.75,
-  /** Open palm (easy) — preferred re-arm, not required. */
   openScore: 0.32,
+  /** Other canned gestures for stop drills (not used for driving). */
+  poseScore: 0.7,
   openHoldSec: 0.03,
   closedHoldSec: 0.03,
-  /** Blocks flicker double-counts; Character also counts only +1. */
   squeezeCooldownSec: 0.3,
-  /** Almost no center gate — off-center 90% fists still count. */
+  poseCooldownSec: 0.35,
   driveCenterPan: 0.95,
   maxPanVelForSqueeze: 5,
-  /** Head pitch: positive = up, negative = down. */
   headDeadzone: 0.22,
   headFull: 0.55,
   headHitThreshold: 0.62,
   headRecenter: 0.2,
+  panHitThreshold: 0.55,
+  panRecenter: 0.2,
   cameraWidth: 1280,
   cameraHeight: 720,
 };
@@ -45,19 +45,23 @@ function clamp(v, lo = -1, hi = 1) {
 export const handState = {
   ready: false,
   tracking: false,
-  /** Edge-triggered walk pulse (true for one sample after a fist squeeze). */
   squeeze: false,
-  /** Monotonic counter — increments on each closed-fist squeeze (safe to poll). */
   squeezeCount: 0,
-  /** Hold-to-walk while fists stay closed near center. */
   walk: false,
-  /** -1..1 hand pan for strafe (left…right). */
+  /** True while Open_Palm is held (for hold drills). */
+  openHeld: false,
+  /** Edge: newly opened palm. */
+  openCount: 0,
+  /** Edge: Thumb_Up. */
+  thumbCount: 0,
+  /** Edge: Victory. */
+  victoryCount: 0,
   pan: 0,
-  /** -1..1 head pitch (down…up). */
+  /** Last strong hand wave: -1 left | 0 | 1 right. */
+  panHit: 0,
+  panHitCount: 0,
   headPitch: 0,
-  /** Last strong head nod: -1 down | 0 | 1 up. */
   headHit: 0,
-  /** Increments whenever a strong head nod is registered. */
   headHitCount: 0,
   fist: 0,
   gestureLabel: '—',
@@ -78,6 +82,8 @@ export class HandControls {
     this.openHold = 0;
     this.closedHold = 0;
     this.squeezeCool = 0;
+    this.poseCool = 0;
+    this.prevPose = 'none';
     this.baselineX = 0.5;
     this.prevMidX = 0.5;
     this.panVel = 0;
@@ -85,6 +91,7 @@ export class HandControls {
     this.headBaseline = null;
     this.smoothedHead = 0;
     this.headArmed = true;
+    this.panArmed = true;
     this._raf = 0;
   }
 
@@ -105,7 +112,13 @@ export class HandControls {
       runningMode: 'VIDEO',
       numHands: 2,
       cannedGesturesClassifierOptions: {
-        categoryAllowlist: ['Closed_Fist', 'Open_Palm'],
+        categoryAllowlist: [
+          'Closed_Fist',
+          'Open_Palm',
+          'Thumb_Up',
+          'Victory',
+          'Pointing_Up',
+        ],
         scoreThreshold: T.modelScoreThreshold,
       },
     });
@@ -156,7 +169,10 @@ export class HandControls {
   sample(now, dt) {
     handState.squeeze = false;
     handState.headHit = 0;
+    handState.panHit = 0;
+    handState.openHeld = false;
     this.squeezeCool = Math.max(0, this.squeezeCool - dt);
+    this.poseCool = Math.max(0, this.poseCool - dt);
 
     if (!this.recognizer || this.video.readyState < 2) {
       handState.tracking = false;
@@ -176,7 +192,6 @@ export class HandControls {
     const headPitch = this.sampleHead(face, dt);
     handState.headPitch = headPitch;
 
-    // Edge head nods for stop exercises (return near neutral to re-arm).
     if (Math.abs(headPitch) < T.headRecenter) {
       this.headArmed = true;
     } else if (this.headArmed && Math.abs(headPitch) >= T.headHitThreshold) {
@@ -189,6 +204,7 @@ export class HandControls {
       this.fistState = 'unknown';
       this.openHold = 0;
       this.closedHold = 0;
+      this.prevPose = 'none';
       handState.tracking = false;
       handState.walk = false;
       handState.gestureLabel = 'none';
@@ -205,22 +221,47 @@ export class HandControls {
       this.baselineX = this.baselineX * 0.88 + midX * 0.12;
     }
 
-    // Player-view pan: -1 left … +1 right
     const rawPan = clamp((this.baselineX - midX) / 0.14);
     this.smoothedPan = this.smoothedPan * 0.45 + rawPan * 0.55;
     const pan = this.smoothedPan;
 
-    const { state: seen, score, label } = bestFist(
-      result.gestures,
-      this.fistState === 'closed',
-    );
-    handState.fist = seen === 'closed' ? score : seen === 'open' ? 1 - score : 0.45;
+    // Wave hits for stop drills (return near center to re-arm).
+    if (Math.abs(pan) < T.panRecenter) {
+      this.panArmed = true;
+    } else if (this.panArmed && Math.abs(pan) >= T.panHitThreshold) {
+      handState.panHit = pan < 0 ? -1 : 1;
+      handState.panHitCount += 1;
+      this.panArmed = false;
+    }
+
+    const g = bestGestures(result.gestures, this.fistState === 'closed');
+    handState.fist =
+      g.state === 'closed' ? g.score : g.state === 'open' ? 1 - g.score : 0.45;
     handState.pan = pan;
-    handState.gestureLabel = label;
+    handState.gestureLabel = g.label;
     handState.tracking = true;
+    handState.openHeld = g.state === 'open';
+
+    // Pose edges for thumb / victory / open-palm drills.
+    if (this.poseCool <= 0) {
+      if (g.pose === 'open' && this.prevPose !== 'open') {
+        handState.openCount += 1;
+        this.poseCool = T.poseCooldownSec;
+      } else if (g.pose === 'thumb' && this.prevPose !== 'thumb') {
+        handState.thumbCount += 1;
+        this.poseCool = T.poseCooldownSec;
+      } else if (g.pose === 'victory' && this.prevPose !== 'victory') {
+        handState.victoryCount += 1;
+        this.poseCool = T.poseCooldownSec;
+      }
+    }
+    if (g.pose !== 'none') this.prevPose = g.pose;
+    else if (this.poseCool <= 0) this.prevPose = 'none';
 
     let squeeze = false;
     let walk = false;
+    const seen = g.state;
+    const score = g.score;
 
     if (seen === 'open') {
       this.openHold += dt;
@@ -231,8 +272,6 @@ export class HandControls {
       const strongFist = score >= T.closedScore;
       const holdingFist =
         strongFist || (this.fistState === 'closed' && score >= T.keepClosedScore);
-      // Lenient: any newly closed 90%+ fist counts (open preferred, not required).
-      // Cooldown + Character +1 prevent double-counting while held.
       const newlyClosing = this.fistState !== 'closed';
 
       if (
@@ -252,10 +291,8 @@ export class HandControls {
         this.openHold = 0;
       }
 
-      // Walk on a held 90%+ fist — no open-palm cycle needed.
       walk = holdingFist && this.closedHold >= T.closedHoldSec;
     } else {
-      // Soft decay — brief unknown frames shouldn't drop open/closed streaks.
       this.openHold = Math.max(0, this.openHold - dt * 0.12);
       this.closedHold = Math.max(0, this.closedHold - dt * 0.2);
       if (this.closedHold <= 0 && this.fistState === 'closed') {
@@ -273,11 +310,11 @@ export class HandControls {
     } else if (walk || squeeze) {
       handState.hint = 'Fist locked — walking forward.';
     } else if (Math.abs(pan) > 0.35) {
-      handState.hint = 'Slide hands to steer. Make fists to walk.';
+      handState.hint = 'Slide hands to steer / wave. Fist (90%+) to walk.';
     } else if (this.fistState === 'open') {
-      handState.hint = 'Open palm ready — make a fist (90%+) to walk.';
+      handState.hint = 'Open palm ready — fist (90%+) to walk.';
     } else {
-      handState.hint = 'Make a fist (90%+) to walk. Nod head up/down at stops.';
+      handState.hint = 'Fist to walk · wave · nod · thumb / victory at stops.';
     }
   }
 
@@ -287,7 +324,6 @@ export class HandControls {
       return this.smoothedHead;
     }
 
-    // Nose relative to brow→chin: looking up shrinks this, looking down grows it.
     const nose = face[1];
     const brow = face[10];
     const chin = face[152];
@@ -300,7 +336,6 @@ export class HandControls {
       this.headBaseline = this.headBaseline * 0.98 + noseRel * 0.02;
     }
 
-    // Invert so looking up → positive (smaller noseRel than baseline).
     const raw = clamp((this.headBaseline - noseRel) / 0.12);
     this.smoothedHead = this.smoothedHead * 0.55 + raw * 0.45;
 
@@ -344,8 +379,13 @@ export class HandControls {
 
     for (let i = 0; i < hands.length; i += 1) {
       const g = gestures[i]?.[0];
-      const closed = g?.categoryName === 'Closed_Fist';
-      const color = closed ? '#d4a574' : '#8fa8b8';
+      const name = g?.categoryName;
+      const color =
+        name === 'Closed_Fist'
+          ? '#d4a574'
+          : name === 'Thumb_Up' || name === 'Victory'
+            ? '#a8c99a'
+            : '#8fa8b8';
       for (const idx of [0, 4, 8, 12, 16, 20]) {
         const p = hands[i][idx];
         ctx.fillStyle = color;
@@ -363,36 +403,58 @@ function headHint(pitch) {
   return null;
 }
 
-function bestFist(gestures, alreadyClosed = false) {
+function bestGestures(gestures, alreadyClosed = false) {
   let bestClosed = 0;
   let bestOpen = 0;
-  let closedLabel = '—';
-  let openLabel = '—';
+  let bestThumb = 0;
+  let bestVictory = 0;
+  let label = '—';
+
   for (const hand of gestures) {
     const top = hand?.[0];
     if (!top) continue;
+    const pct = `${Math.round(top.score * 100)}%`;
     if (top.categoryName === 'Closed_Fist' && top.score > bestClosed) {
       bestClosed = top.score;
-      closedLabel = `Closed_Fist ${Math.round(top.score * 100)}%`;
+      label = `Closed_Fist ${pct}`;
     }
     if (top.categoryName === 'Open_Palm' && top.score > bestOpen) {
       bestOpen = top.score;
-      openLabel = `Open_Palm ${Math.round(top.score * 100)}%`;
+      if (bestOpen >= bestClosed) label = `Open_Palm ${pct}`;
+    }
+    if (top.categoryName === 'Thumb_Up' && top.score > bestThumb) {
+      bestThumb = top.score;
+      if (bestThumb >= Math.max(bestClosed, bestOpen, bestVictory)) {
+        label = `Thumb_Up ${pct}`;
+      }
+    }
+    if (top.categoryName === 'Victory' && top.score > bestVictory) {
+      bestVictory = top.score;
+      if (bestVictory >= Math.max(bestClosed, bestOpen, bestThumb)) {
+        label = `Victory ${pct}`;
+      }
     }
   }
 
   const closedFloor = alreadyClosed ? T.keepClosedScore : T.closedScore;
+  let state = 'unknown';
+  let score = Math.max(bestClosed, bestOpen);
   if (bestClosed >= closedFloor && bestClosed >= bestOpen) {
-    return { state: 'closed', score: bestClosed, label: closedLabel };
+    state = 'closed';
+    score = bestClosed;
+  } else if (bestOpen >= T.openScore && bestOpen > bestClosed) {
+    state = 'open';
+    score = bestOpen;
   }
-  if (bestOpen >= T.openScore && bestOpen > bestClosed) {
-    return { state: 'open', score: bestOpen, label: openLabel };
+
+  let pose = 'none';
+  if (bestVictory >= T.poseScore && bestVictory >= bestThumb && bestVictory >= bestOpen) {
+    pose = 'victory';
+  } else if (bestThumb >= T.poseScore && bestThumb >= bestOpen) {
+    pose = 'thumb';
+  } else if (state === 'open') {
+    pose = 'open';
   }
-  const label =
-    bestClosed >= bestOpen && bestClosed > 0
-      ? closedLabel
-      : bestOpen > 0
-        ? openLabel
-        : '—';
-  return { state: 'unknown', score: Math.max(bestClosed, bestOpen), label };
+
+  return { state, score, label, pose };
 }

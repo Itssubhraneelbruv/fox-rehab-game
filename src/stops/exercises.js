@@ -1,30 +1,35 @@
 /**
  * Exercise at each guided-route stop.
  *
- * Flow:
- *   1. Arrive / start at a stop
- *   2. Complete the hand / head exercise (MediaPipe)
- *   3. Auto-advance with the matching number (1 = level, 2 = height)
+ * Types:
+ *   fist    — closed-fist squeezes
+ *   open    — open-palm flashes
+ *   thumb   — thumbs-up poses
+ *   victory — peace / victory poses
+ *   head    — nod up / down (alternating)
+ *   wave    — slide hands left / right (alternating)
+ *   hold    — hold open palms for holdSec seconds
  *
- * Stop 0 = spawn on the floor (before first route press).
- * Stops 1..N correspond to arriving at ROUTE[i-1].
+ * Flow: arrive → complete drill → auto-advance with nextKey (1 level / 2 height).
+ *
+ * Stop 0 = spawn. Stops 1..N = arriving at ROUTE[i-1].
  */
 
 export const STOP_EXERCISES = [
   {
     id: 'spawn',
     title: 'Floor start',
-    blurb: 'Warm up before the plank ramp.',
-    type: 'fist',
+    blurb: 'Warm up with open palms before the ramp.',
+    type: 'open',
     reps: 3,
-    prompt: 'Fist squeeze × 3',
+    prompt: 'Open palm × 3',
     nextKey: '1',
     nextHint: 'Heading to the ramp…',
   },
   {
     id: 'ramp-base',
     title: 'At the ramp',
-    blurb: 'You reached the wooden plank. Steady fists, then climb.',
+    blurb: 'Steady fists, then climb the plank.',
     type: 'fist',
     reps: 3,
     prompt: 'Fist squeeze × 3',
@@ -34,7 +39,7 @@ export const STOP_EXERCISES = [
   {
     id: 'ramp-top',
     title: 'Top of the plank',
-    blurb: 'Nod your head up and down — balance on the high plank.',
+    blurb: 'Nod up and down — balance on the high plank.',
     type: 'head',
     reps: 4,
     prompt: 'Nod UP, then DOWN × 2 each',
@@ -44,40 +49,41 @@ export const STOP_EXERCISES = [
   {
     id: 'before-ladder-1',
     title: 'Before the ladder',
-    blurb: 'Strong fists ready for the first climb.',
-    type: 'fist',
-    reps: 3,
-    prompt: 'Fist squeeze × 3',
+    blurb: 'Wave left and right — loosen up for the climb.',
+    type: 'wave',
+    reps: 4,
+    prompt: 'Wave LEFT, then RIGHT × 2 each',
     nextKey: '2',
     nextHint: 'Climbing the first ladder…',
   },
   {
     id: 'after-ladder-1',
     title: 'First ledge',
-    blurb: 'One ladder down — another climb ahead.',
-    type: 'fist',
+    blurb: 'Thumbs up — one ladder down, another ahead.',
+    type: 'thumb',
     reps: 3,
-    prompt: 'Fist squeeze × 3',
+    prompt: 'Thumbs up × 3',
     nextKey: '2',
     nextHint: 'Climbing the second ladder…',
   },
   {
     id: 'after-ladder-2',
     title: 'Second ledge',
-    blurb: 'Nod to settle before crossing toward the rope.',
-    type: 'head',
-    reps: 4,
-    prompt: 'Nod UP, then DOWN × 2 each',
+    blurb: 'Hold open palms steady before the mid path.',
+    type: 'hold',
+    reps: 3,
+    holdSec: 3,
+    prompt: 'Hold open palms 3 seconds',
     nextKey: '1',
     nextHint: 'Crossing the mid ledge…',
   },
   {
     id: 'mid-ledge',
     title: 'Mid path',
-    blurb: 'Fists ready — next rise goes toward the rope.',
-    type: 'fist',
+    blurb: 'Victory pose — next rise goes toward the rope.',
+    type: 'victory',
     reps: 3,
-    prompt: 'Fist squeeze × 3',
+    prompt: 'Victory / peace × 3',
     nextKey: '2',
     nextHint: 'Up toward the rope…',
   },
@@ -94,7 +100,7 @@ export const STOP_EXERCISES = [
   {
     id: 'ceiling-apple',
     title: 'Ceiling reached',
-    blurb: 'You made the high beams — walk toward the apple.',
+    blurb: 'Fist squeezes on the high beams.',
     type: 'fist',
     reps: 3,
     prompt: 'Fist squeeze × 3',
@@ -104,30 +110,30 @@ export const STOP_EXERCISES = [
   {
     id: 'ceiling-mid',
     title: 'Mid beam',
-    blurb: 'Steady across the ceiling path.',
-    type: 'head',
+    blurb: 'Wave across the ceiling path.',
+    type: 'wave',
     reps: 4,
-    prompt: 'Nod UP, then DOWN × 2 each',
+    prompt: 'Wave LEFT, then RIGHT × 2 each',
     nextKey: '1',
     nextHint: 'Continuing across…',
   },
   {
     id: 'ceiling-far',
     title: 'Far beam',
-    blurb: 'Almost to the end of the trail.',
-    type: 'fist',
+    blurb: 'Open palms — almost to the end.',
+    type: 'open',
     reps: 3,
-    prompt: 'Fist squeeze × 3',
+    prompt: 'Open palm × 3',
     nextKey: '1',
     nextHint: 'Final stretch…',
   },
   {
     id: 'summit',
     title: 'Trail complete',
-    blurb: 'Ceiling end — great work all the way up.',
-    type: 'fist',
+    blurb: 'Finish with a thumbs-up — great work.',
+    type: 'thumb',
     reps: 2,
-    prompt: 'Victory fists × 2',
+    prompt: 'Thumbs up × 2',
     nextKey: null,
     nextHint: 'All stops cleared',
   },
@@ -139,7 +145,9 @@ export const stopState = {
   arrived: true,
   exerciseDone: false,
   repsDone: 0,
-  headPhase: 'up', // for head exercises: expect up then down
+  /** Alternating drills: head up/down or wave left/right. */
+  altPhase: 'a',
+  holdAccum: 0,
   title: STOP_EXERCISES[0].title,
   blurb: STOP_EXERCISES[0].blurb,
   prompt: STOP_EXERCISES[0].prompt,
@@ -148,7 +156,6 @@ export const stopState = {
   nextHint: STOP_EXERCISES[0].nextHint,
   canAdvance: false,
   complete: false,
-  /** Set automatically when exercise finishes, or by HUD click / key. */
   advanceRequest: null, // '1' | '2' | null
 };
 
@@ -162,7 +169,8 @@ export function syncStopUi(index) {
   stopState.nextKey = ex.nextKey;
   stopState.nextHint = ex.nextHint;
   stopState.repsDone = 0;
-  stopState.headPhase = 'up';
+  stopState.altPhase = 'a';
+  stopState.holdAccum = 0;
   stopState.exerciseDone = false;
   stopState.canAdvance = false;
   stopState.complete = index >= STOP_EXERCISES.length - 1 && stopState.exerciseDone;
@@ -173,7 +181,6 @@ export function beginStop(index) {
   stopState.arrived = true;
   stopState.complete = false;
   if (index >= STOP_EXERCISES.length - 1) {
-    // Summit stop: finishing the drill marks the run complete.
     stopState.nextKey = null;
   }
 }
@@ -187,10 +194,16 @@ export function markExerciseProgress() {
     stopState.exerciseDone = true;
     stopState.canAdvance = ex.nextKey != null;
     if (ex.nextKey != null) {
-      // Auto-press the route key — no waiting for the player.
       stopState.advanceRequest = ex.nextKey;
     } else {
       stopState.complete = true;
     }
   }
+}
+
+/** Live prompt text for alternating drills. */
+export function altPrompt(ex, phase) {
+  if (ex?.type === 'head') return phase === 'a' ? 'Nod UP' : 'Nod DOWN';
+  if (ex?.type === 'wave') return phase === 'a' ? 'Wave LEFT' : 'Wave RIGHT';
+  return ex?.prompt ?? '';
 }

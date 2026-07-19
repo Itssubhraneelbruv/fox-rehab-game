@@ -210,8 +210,8 @@ export default function App() {
         </div>
         <p className="hand-hint">{hud.hint}</p>
         <ul className="hand-help">
-          <li><b>At stops</b> — finish the drill (auto-advances)</li>
-          <li><b>Head</b> — nod up / down for balance stops</li>
+          <li><b>At stops</b> — mixed drills (auto-advance)</li>
+          <li><b>Drills</b> — fist · open · wave · nod · thumb · victory · hold</li>
           <li><b>WASD</b> — free roam · <b>C</b> freecam</li>
         </ul>
         {hud.walk && <div className="hand-badge">Walking</div>}

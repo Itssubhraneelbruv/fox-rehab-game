@@ -179,14 +179,15 @@ function FallingChick({ rescued }) {
 
 function snap() {
   const ex = STOP_EXERCISES[stopState.stopIndex];
-  // fist / wave / open stops use dedicated full-screen games instead.
+  // fist / wave / open / head stops use dedicated full-screen games instead.
   const active =
     stopState.arrived &&
     !stopState.complete &&
     ex != null &&
     ex.type !== 'fist' &&
     ex.type !== 'wave' &&
-    ex.type !== 'open';
+    ex.type !== 'open' &&
+    ex.type !== 'head';
   const need = ex?.type === 'hold' ? (ex.holdSec ?? ex.reps) : (ex?.reps ?? 1);
   const done = stopState.repsDone;
 

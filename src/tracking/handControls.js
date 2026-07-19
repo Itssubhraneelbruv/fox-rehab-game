@@ -81,6 +81,9 @@ export const handState = {
   headPitch: 0,
   headHit: 0,
   headHitCount: 0,
+  /** Head yaw (-1 left … +1 right) and combined facing for Lighthouse. */
+  headYaw: 0,
+  faceDir: 'center', // 'left' | 'right' | 'up' | 'down' | 'center'
   fist: 0,
   gestureLabel: '—',
   hint: 'Allow camera access to use hand exercises.',
@@ -108,6 +111,8 @@ export class HandControls {
     this.smoothedPan = 0;
     this.headBaseline = null;
     this.smoothedHead = 0;
+    this.yawBaseline = null;
+    this.smoothedYaw = 0;
     this.headArmed = true;
     this.panArmed = true;
     this.swipeCool = 0;
@@ -212,8 +217,23 @@ export class HandControls {
     const face = faceResult?.faceLandmarks?.[0] ?? null;
     this.drawPreview(hands, result.gestures, face);
 
-    const headPitch = this.sampleHead(face, dt);
+    const headPitch = this.sampleHead(face);
     handState.headPitch = headPitch;
+    const headYaw = this.sampleYaw(face);
+    handState.headYaw = headYaw;
+
+    // Combined facing (generous deadzone) for the Lighthouse game.
+    {
+      const ay = Math.abs(headYaw);
+      const ap = Math.abs(headPitch);
+      const DZ = 0.32;
+      let faceDir = 'center';
+      if (ay >= DZ || ap >= DZ) {
+        if (ay >= ap) faceDir = headYaw < 0 ? 'left' : 'right';
+        else faceDir = headPitch > 0 ? 'up' : 'down';
+      }
+      handState.faceDir = faceDir;
+    }
 
     if (Math.abs(headPitch) < T.headRecenter) {
       this.headArmed = true;
@@ -233,6 +253,7 @@ export class HandControls {
       handState.fistClosed = false;
       handState.pinch = 0;
       handState.handDir = 'none';
+      // faceDir is face-based — keep it even when no hands are visible.
       handState.gestureLabel = 'none';
       handState.hint = headHint(headPitch) ?? 'Show both hands clearly to the camera.';
       return;
@@ -381,7 +402,7 @@ export class HandControls {
     }
   }
 
-  sampleHead(face, dt) {
+  sampleHead(face) {
     if (!face) {
       this.smoothedHead *= 0.85;
       return this.smoothedHead;
@@ -410,6 +431,41 @@ export class HandControls {
         clamp((a - T.headDeadzone) / (T.headFull - T.headDeadzone));
     }
     return pitch;
+  }
+
+  sampleYaw(face) {
+    if (!face) {
+      this.smoothedYaw *= 0.85;
+      return this.smoothedYaw;
+    }
+    // Nose horizontal position between the left/right face contour points.
+    const nose = face[1];
+    const left = face[234];
+    const right = face[454];
+    if (!nose || !left || !right) {
+      this.smoothedYaw *= 0.9;
+      return this.smoothedYaw;
+    }
+    const denom = right.x - left.x || 0.2;
+    const rel = (nose.x - left.x) / denom; // ~0.5 when centered
+
+    if (this.yawBaseline == null) {
+      this.yawBaseline = rel;
+    } else if (Math.abs(rel - this.yawBaseline) < 0.04) {
+      this.yawBaseline = this.yawBaseline * 0.98 + rel * 0.02;
+    }
+
+    const raw = clamp((rel - this.yawBaseline) / 0.14);
+    this.smoothedYaw = this.smoothedYaw * 0.55 + raw * 0.45;
+
+    let yaw = 0;
+    const a = Math.abs(this.smoothedYaw);
+    if (a > T.headDeadzone) {
+      yaw =
+        Math.sign(this.smoothedYaw) *
+        clamp((a - T.headDeadzone) / (T.headFull - T.headDeadzone));
+    }
+    return yaw;
   }
 
   drawPreview(hands, gestures, face) {

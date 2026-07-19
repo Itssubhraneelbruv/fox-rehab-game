@@ -15,10 +15,10 @@ import {
 const T = {
   /** MediaPipe min score to even return a gesture label. */
   modelScoreThreshold: 0.25,
-  /** Closed_Fist — easy enough to register, still a clear fist. */
-  closedScore: 0.65,
-  /** Stay walking if fist dips a bit after locking. */
-  keepClosedScore: 0.5,
+  /** Closed_Fist at 90%+ — as requested; do not lower this. */
+  closedScore: 0.9,
+  /** Stay walking if confidence dips briefly after a 90% lock. */
+  keepClosedScore: 0.8,
   /** Open palm to re-arm the next squeeze. */
   openScore: 0.4,
   openHoldSec: 0.05,

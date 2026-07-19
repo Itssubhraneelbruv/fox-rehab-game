@@ -222,12 +222,12 @@ export class HandControls {
     const headYaw = this.sampleYaw(face);
     handState.headYaw = headYaw;
 
-    // Combined facing for the Lighthouse game. Wide neutral zone so no
-    // deliberate movement reads as 'center'. L/R mapping corrected.
+    // Combined facing for the Lighthouse game. Wide neutral zone so a shaky
+    // head at rest still reads 'center'. L/R mapping corrected.
     {
       const ay = Math.abs(headYaw);
       const ap = Math.abs(headPitch);
-      const DZ = 0.42;
+      const DZ = 0.52;
       let faceDir = 'center';
       if (ay >= DZ || ap >= DZ) {
         if (ay >= ap) faceDir = headYaw < 0 ? 'right' : 'left';
@@ -422,7 +422,8 @@ export class HandControls {
     }
 
     const raw = clamp((this.headBaseline - noseRel) / 0.12);
-    this.smoothedHead = this.smoothedHead * 0.55 + raw * 0.45;
+    // Heavier smoothing so small tremors average out toward center.
+    this.smoothedHead = this.smoothedHead * 0.72 + raw * 0.28;
 
     let pitch = 0;
     const a = Math.abs(this.smoothedHead);
@@ -454,7 +455,8 @@ export class HandControls {
     const ratio = (dl - dr) / (dl + dr || 1); // -1..1, 0 at center
 
     const raw = clamp(ratio / 0.22);
-    this.smoothedYaw = this.smoothedYaw * 0.6 + raw * 0.4;
+    // Heavier smoothing so small tremors average out toward center.
+    this.smoothedYaw = this.smoothedYaw * 0.72 + raw * 0.28;
 
     let yaw = 0;
     const a = Math.abs(this.smoothedYaw);

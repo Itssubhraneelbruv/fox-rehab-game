@@ -324,13 +324,15 @@ function Cell({ label, value, good }) {
 }
 
 const ARROW = { left: '←', right: '→', up: '↑', down: '↓', center: '◎' };
-const BEAM_ANGLE = { center: 0, left: -55, right: 55, up: 0, down: 30 };
+// Beam points up at 0°; 'down' dips toward a ship near the water in front of
+// the lighthouse (offset so it isn't hidden behind the tower).
+const BEAM_ANGLE = { center: 0, left: -60, right: 60, up: 0, down: 148 };
 const SHIP_POS = {
-  left: { x: 14, y: 60 },
-  right: { x: 86, y: 60 },
-  up: { x: 50, y: 24 },
-  down: { x: 50, y: 82 },
-  center: { x: 50, y: 46 },
+  left: { x: 14, y: 58 },
+  right: { x: 86, y: 58 },
+  up: { x: 50, y: 20 },
+  down: { x: 68, y: 88 },
+  center: { x: 50, y: 44 },
 };
 
 function fresh() {

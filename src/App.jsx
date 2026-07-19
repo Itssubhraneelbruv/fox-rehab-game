@@ -20,6 +20,7 @@ import StopHud from './stops/StopHud';
 import ExerciseDemo from './stops/ExerciseDemo';
 import BirdGame from './stops/BirdGame';
 import FistCatchStop from './stops/FistCatchStop';
+import FruitSliceStop from './stops/FruitSliceStop';
 import VictoryScreen from './stops/VictoryScreen';
 import './handHud.css';
 
@@ -191,6 +192,7 @@ export default function App() {
       <ExerciseDemo visible={!freeCam && (phase === 'playing' || phase === 'victory')} />
       <BirdGame visible={!freeCam && phase === 'playing'} />
       <FistCatchStop visible={!freeCam && phase === 'playing'} />
+      <FruitSliceStop visible={!freeCam && phase === 'playing'} />
       <VictoryScreen visible={!freeCam} />
 
       <aside

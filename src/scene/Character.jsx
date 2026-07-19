@@ -34,13 +34,17 @@ function lerpAngle(a, b, t) {
   if (d < -Math.PI) d += Math.PI * 2;
   return a + d * t;
 }
-function nearestLadder(x, z) {
+function nearestLadder(x, z, preferTopY) {
   let best = null;
-  let bestD = Infinity;
+  let bestScore = Infinity;
   for (const L of LADDERS) {
     const d = Math.hypot(x - L.base[0], z - L.base[2]);
-    if (d < bestD) {
-      bestD = d;
+    // When climbing to a route height, prefer the rope/ladder whose top matches.
+    const heightPenalty =
+      preferTopY == null ? 0 : Math.abs(L.top[1] - preferTopY) * 0.35;
+    const score = d + heightPenalty;
+    if (score < bestScore) {
+      bestScore = score;
       best = L;
     }
   }
@@ -384,7 +388,7 @@ export default function Character({ active = true }) {
       if (arrived.current) {
         standStill(); // reached this waypoint; wait for the stop exercise + next key
       } else if (wp.mode === 'climb') {
-        const L = nearestLadder(t.x, t.z);
+        const L = nearestLadder(t.x, t.z, wp.pos[1]);
         if (!L) {
           arriveAtStop();
         } else if (Math.hypot(L.base[0] - t.x, L.base[2] - t.z) < CHARACTER.ladderGrabRange) {

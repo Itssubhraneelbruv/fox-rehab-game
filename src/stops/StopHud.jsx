@@ -49,7 +49,9 @@ export default function StopHud() {
       ) : ui.canAdvance ? (
         <p className="stop-next ok">{ui.nextHint}</p>
       ) : (
-        <p className="stop-next">Finish the exercise — next step starts automatically.</p>
+        <p className="stop-next">
+          Clear the path ahead with this drill — it moves the real props in the world.
+        </p>
       )}
 
       <div className="stop-keys">

@@ -438,25 +438,22 @@ export class HandControls {
       this.smoothedYaw *= 0.85;
       return this.smoothedYaw;
     }
-    // Nose horizontal position between the left/right face contour points.
+    // Self-centering yaw: compare nose distance to each cheek. Equal ⇒ facing
+    // forward (0). Turning moves the nose toward one cheek. No baseline needed,
+    // so it can't drift or get stuck to one side.
     const nose = face[1];
-    const left = face[234];
-    const right = face[454];
+    const left = face[234]; // one cheek contour
+    const right = face[454]; // other cheek contour
     if (!nose || !left || !right) {
       this.smoothedYaw *= 0.9;
       return this.smoothedYaw;
     }
-    const denom = right.x - left.x || 0.2;
-    const rel = (nose.x - left.x) / denom; // ~0.5 when centered
+    const dl = Math.hypot(nose.x - left.x, nose.y - left.y);
+    const dr = Math.hypot(nose.x - right.x, nose.y - right.y);
+    const ratio = (dl - dr) / (dl + dr || 1); // -1..1, 0 at center
 
-    if (this.yawBaseline == null) {
-      this.yawBaseline = rel;
-    } else if (Math.abs(rel - this.yawBaseline) < 0.04) {
-      this.yawBaseline = this.yawBaseline * 0.98 + rel * 0.02;
-    }
-
-    const raw = clamp((rel - this.yawBaseline) / 0.14);
-    this.smoothedYaw = this.smoothedYaw * 0.55 + raw * 0.45;
+    const raw = clamp(ratio / 0.22);
+    this.smoothedYaw = this.smoothedYaw * 0.6 + raw * 0.4;
 
     let yaw = 0;
     const a = Math.abs(this.smoothedYaw);

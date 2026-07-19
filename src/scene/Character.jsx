@@ -197,8 +197,9 @@ export default function Character({ active = true }) {
     const exercising = stopState.arrived && !stopState.exerciseDone;
     const hand = handState;
 
-    // Poll the current stop drill (mixed exercise types).
-    if (exercising && active) {
+    // Poll the current stop drill (mixed exercise types). Skipped while a
+    // full-screen stop game owns the moment — that game drives progress.
+    if (exercising && active && !stopState.miniActive) {
       const ex = STOP_EXERCISES[stopState.stopIndex];
       const type = ex?.type;
 

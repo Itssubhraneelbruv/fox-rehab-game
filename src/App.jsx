@@ -19,7 +19,19 @@ import './handHud.css';
 // Show collider wireframes (floor/walls). Set false for the clean look.
 const DEBUG = false;
 const DEG = Math.PI / 180;
-const PROP_URLS = ['/models/rope.glb', '/models/books.glb', '/models/plank.glb'];
+const PROP_URLS = ['/models/rope.glb', '/models/plank.glb', '/models/books.glb'];
+
+// Each route step is gated by a gesture: a same-level step = clench the hand
+// (key 1), a height-change step = nod the head (key 2). REQUIRED presses per step.
+const REQUIRED = 10;
+function stepType(i) {
+  const prevY = i > 0 ? ROUTE[i - 1].pos[1] : GROUND_Y;
+  return Math.abs(ROUTE[i].pos[1] - prevY) >= 0.15 ? 'height' : 'level';
+}
+const GESTURES = {
+  level: { key: 'Digit1', video: '/media/hand.webm', text: 'Please, clench your hand 10 times' },
+  height: { key: 'Digit2', video: '/media/head.webm', text: 'Please nod your head up and down' },
+};
 
 const KEYMAP = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },

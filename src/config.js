@@ -97,10 +97,15 @@ export const CHARACTER = {
 //   walk  = walk there (follows floor/ramps, so it can also gain height on a ramp).
 //   climb = grab the nearest ladder/rope and climb up to pos.y.
 export const ROUTE = [
-  { pos: [2, -0.85, 0.7], mode: 'walk' }, //   floor start        (LEVEL)
-  { pos: [1.9, -0.18, 2.1], mode: 'walk' }, // up the ramp         (HEIGHT)
-  { pos: [1.9, -0.18, 2.9], mode: 'walk' }, // across, same level  (LEVEL)
-  { pos: [1.9, 0.22, 3.2], mode: 'climb' }, // up the ladder       (HEIGHT)
+  { pos: [2, -0.85, 0.7], mode: 'walk' }, //     floor start          (1 LEVEL)
+  { pos: [1.9, -0.18, 2.1], mode: 'walk' }, //   up the ramp          (2 HEIGHT)
+  { pos: [1.9, -0.18, 2.9], mode: 'walk' }, //   across, same level   (1 LEVEL)
+  { pos: [1.9, 0.22, 3.2], mode: 'climb' }, //   up the 1st ladder    (2 HEIGHT)
+  { pos: [1.923, 0.4, 3.718], mode: 'climb' }, // up the NEW ladder   (2 HEIGHT)
+  { pos: [1.923, 0.4, 4.758], mode: 'walk' }, //  across, same level  (1 LEVEL)
+  { pos: [1.949, 0.85, 5.501], mode: 'walk' }, //  up toward the rope (2 HEIGHT)
+  { pos: [1.846, 2.25, 5.842], mode: 'climb' }, // up the rope to top (2 HEIGHT)
+  { pos: [0.2, 2.25, 5.85], mode: 'walk' }, //     across to the apple (1 LEVEL)
 ];
 
 // Placed decorative props (chairs, etc.). Each:
@@ -124,4 +129,6 @@ export const PROPS = [
   { url: '/models/books.glb', position: [1.978, 0.39, 5.428], rotation: [0, -3.142, 0], scale: 0.5 },
   { url: '/models/plank.glb', position: [1.964, 0.59, 5.121], rotation: [-0.785, -3.12, 0], scale: 0.7 },
   { url: '/models/rope.glb', position: [1.897, 0.65, 5.766], rotation: [0, 0, 0], scale: 1.6 },
+  { url: '/models/ladder.glb', position: [1.847, 0.15, 3.294], rotation: [0.524, -3.142, 0], scale: 0.35 },
+  // { url: '/models/apple.glb', position: [-0.1, 2.25, 5.9], rotation: [0, 0, 0], scale: 0.1 },
 ];

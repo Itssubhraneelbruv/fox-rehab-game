@@ -32,8 +32,11 @@ const T = {
   headHitThreshold: 0.62,
   headRecenter: 0.2,
   /** Forgiving swipe detection for rehab — a gentle sideways motion counts. */
-  panHitThreshold: 0.4,
-  panRecenter: 0.16,
+  panHitThreshold: 0.26,
+  panRecenter: 0.12,
+  /** …or a quick sideways flick (velocity), even if the hand barely leaves center. */
+  swipeVel: 0.95,
+  swipeVelReset: 0.5,
   cameraWidth: 1280,
   cameraHeight: 720,
 };
@@ -229,11 +232,17 @@ export class HandControls {
     this.smoothedPan = this.smoothedPan * 0.45 + rawPan * 0.55;
     const pan = this.smoothedPan;
 
-    // Wave hits for stop drills (return near center to re-arm).
-    if (Math.abs(pan) < T.panRecenter) {
+    // Wave hits for stop drills — rehab-lenient: a small sideways reach OR a
+    // quick sideways flick both count. Re-arm once hand slows near center.
+    const reached = Math.abs(pan) >= T.panHitThreshold;
+    const flicked = Math.abs(this.panVel) >= T.swipeVel;
+    if (Math.abs(pan) < T.panRecenter && Math.abs(this.panVel) < T.swipeVelReset) {
       this.panArmed = true;
-    } else if (this.panArmed && Math.abs(pan) >= T.panHitThreshold) {
-      handState.panHit = pan < 0 ? -1 : 1;
+    } else if (this.panArmed && (reached || flicked)) {
+      // Direction: prefer held position; else the flick direction.
+      // (midX increasing → pan negative → 'left', so panVel>0 ⇒ left.)
+      const dir = reached ? (pan < 0 ? -1 : 1) : this.panVel > 0 ? -1 : 1;
+      handState.panHit = dir;
       handState.panHitCount += 1;
       this.panArmed = false;
     }

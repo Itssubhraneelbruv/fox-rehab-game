@@ -222,14 +222,15 @@ export class HandControls {
     const headYaw = this.sampleYaw(face);
     handState.headYaw = headYaw;
 
-    // Combined facing (generous deadzone) for the Lighthouse game.
+    // Combined facing for the Lighthouse game. Wide neutral zone so no
+    // deliberate movement reads as 'center'. L/R mapping corrected.
     {
       const ay = Math.abs(headYaw);
       const ap = Math.abs(headPitch);
-      const DZ = 0.32;
+      const DZ = 0.42;
       let faceDir = 'center';
       if (ay >= DZ || ap >= DZ) {
-        if (ay >= ap) faceDir = headYaw < 0 ? 'left' : 'right';
+        if (ay >= ap) faceDir = headYaw < 0 ? 'right' : 'left';
         else faceDir = headPitch > 0 ? 'up' : 'down';
       }
       handState.faceDir = faceDir;

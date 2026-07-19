@@ -154,6 +154,8 @@ export default function FruitSliceGame({
       if (dir === 'right') s.rightSwipes += 1;
       if (!f || f.status !== 'active') return;
 
+      // Rehab-forgiving: any swipe in the correct general direction while the
+      // fruit is on screen slices it — no path or intersection required.
       if (dir === f.requiredDir) {
         f.status = 'sliced';
         s.sliced += 1;
@@ -415,7 +417,7 @@ function freshState() {
     reactionSum: 0,
     reactionCount: 0,
     elapsed: 0,
-    gravity: 80,
+    gravity: 50,
     spawnDelay: 500,
     prevSwipe: 'none',
     raf: 0,
@@ -427,20 +429,21 @@ function freshState() {
 function spawnFruit(s) {
   const requiredDir = s.nextDir;
   s.nextDir = requiredDir === 'left' ? 'right' : 'left';
-  // Airtime shrinks as fruits progress (less reaction time).
-  s.gravity = 80 + s.presented * 4;
-  const peak = 74; // % climb toward the top
+  // Rehab-friendly: fruits stay on screen a long time. Airtime shrinks only
+  // very gently across the session so slow, shaky swipes still land in time.
+  s.gravity = Math.min(82, 50 + s.presented * 1.6);
+  const peak = 76; // % climb toward the top
   const vy0 = -Math.sqrt(2 * s.gravity * peak);
   const fromLeft = Math.random() < 0.5;
   s.fruit = {
     id: Date.now(),
     emoji: FRUITS[Math.floor(Math.random() * FRUITS.length)],
-    x: fromLeft ? 24 + Math.random() * 16 : 60 + Math.random() * 16,
+    x: fromLeft ? 26 + Math.random() * 14 : 60 + Math.random() * 14,
     y: 104,
-    vx: (fromLeft ? 1 : -1) * (4 + Math.random() * 6),
+    vx: (fromLeft ? 1 : -1) * (3 + Math.random() * 5),
     vy: vy0,
     rot: 0,
-    rotSpeed: (Math.random() < 0.5 ? -1 : 1) * (60 + Math.random() * 80),
+    rotSpeed: (Math.random() < 0.5 ? -1 : 1) * (45 + Math.random() * 55),
     requiredDir,
     status: 'active',
     enteredAt: 0,

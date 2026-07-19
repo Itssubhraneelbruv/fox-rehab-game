@@ -31,8 +31,9 @@ const T = {
   headFull: 0.55,
   headHitThreshold: 0.62,
   headRecenter: 0.2,
-  panHitThreshold: 0.55,
-  panRecenter: 0.2,
+  /** Forgiving swipe detection for rehab — a gentle sideways motion counts. */
+  panHitThreshold: 0.4,
+  panRecenter: 0.16,
   cameraWidth: 1280,
   cameraHeight: 720,
 };

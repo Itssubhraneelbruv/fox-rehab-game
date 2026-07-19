@@ -1,0 +1,133 @@
+.stop-hud {
+  position: absolute;
+  right: 1rem;
+  top: 1rem;
+  z-index: 20;
+  width: min(260px, 44vw);
+  padding: 0.9rem 1rem 1rem;
+  border-radius: 1.1rem;
+  border: 1px solid rgba(238, 242, 240, 0.14);
+  background: rgba(18, 22, 28, 0.78);
+  backdrop-filter: blur(14px);
+  color: #eef2f0;
+  font-family: "Manrope", system-ui, sans-serif;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+}
+
+.stop-kicker {
+  display: block;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(238, 242, 240, 0.55);
+  margin-bottom: 0.2rem;
+}
+
+.stop-hud header strong {
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.stop-blurb {
+  margin: 0.45rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: rgba(238, 242, 240, 0.72);
+}
+
+.stop-prompt {
+  margin: 0.55rem 0 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #e8c27a;
+}
+
+.stop-progress {
+  margin-top: 0.7rem;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.stop-progress span {
+  font-size: 0.75rem;
+  color: rgba(238, 242, 240, 0.65);
+}
+
+.stop-bar {
+  height: 0.4rem;
+  border-radius: 999px;
+  background: rgba(238, 242, 240, 0.12);
+  overflow: hidden;
+}
+
+.stop-bar > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #8fa8b8, #d4a574);
+  transition: width 120ms linear;
+}
+
+.stop-next {
+  margin: 0.65rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: rgba(238, 242, 240, 0.78);
+}
+
+.stop-next.ok {
+  color: #c8e0b0;
+}
+
+.stop-keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.stop-key {
+  display: grid;
+  gap: 0.15rem;
+  place-items: center;
+  padding: 0.65rem 0.4rem;
+  border-radius: 0.85rem;
+  border: 1px solid rgba(238, 242, 240, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(238, 242, 240, 0.45);
+  cursor: not-allowed;
+  font: inherit;
+  transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.stop-key kbd {
+  font-size: 1.35rem;
+  font-weight: 700;
+  font-family: inherit;
+}
+
+.stop-key span {
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.stop-key.hot:not(:disabled) {
+  cursor: pointer;
+  color: #12161c;
+  background: #d4a574;
+  border-color: transparent;
+  pointer-events: auto;
+}
+
+.stop-key.hot:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+@media (max-width: 720px) {
+  .stop-hud {
+    right: 0.6rem;
+    top: auto;
+    bottom: 0.6rem;
+    width: min(220px, 48vw);
+  }
+}

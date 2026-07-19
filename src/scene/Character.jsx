@@ -5,6 +5,12 @@ import { RigidBody, CapsuleCollider, useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
 import { CHARACTER, GROUND_Y, CAM_BOUNDS, PROPS, ROUTE } from '../config';
 import { handState } from '../tracking/handControls';
+import {
+  STOP_EXERCISES,
+  beginStop,
+  markExerciseProgress,
+  stopState,
+} from '../stops/exercises';
 
 // Climbables (ladders + ropes) derived from placed props. Both GLBs are ~1.0
 // unit tall at scale 1 with origin at the base. We compute the base AND top
@@ -62,12 +68,21 @@ export default function Character({ active = true }) {
   const manualOverride = useRef(false); // WASD paused the route?
   const stuckTime = useRef(0); // how long auto-walk has made no progress
   const lastDist = useRef(Infinity); // last horizontal distance to the target
+  const lastSqueezeCount = useRef(0);
+  const lastLeanHitCount = useRef(0);
+  const lastLeanSide = useRef(0);
 
   const { scene, animations } = useGLTF('/character/character.glb');
   const { actions, names } = useAnimations(animations, visual);
   const [, getKeys] = useKeyboardControls();
   const camera = useThree((s) => s.camera);
   const { world, rapier } = useRapier();
+
+  // Spawn stop exercise (floor) before the first 1/2 press.
+  useEffect(() => {
+    beginStop(0);
+    lastSqueezeCount.current = handState.squeezeCount;
+  }, []);
 
   const dims = useMemo(() => {
     const box = new THREE.Box3();
@@ -102,27 +117,48 @@ export default function Character({ active = true }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actions, names]);
 
-  // Route control: "1" = next same-level step, "2" = next height-change step.
-  // A press advances one waypoint only if it matches that key's type.
+  // Park at a waypoint and start that stop's hand exercise.
+  const arriveAtStop = () => {
+    arrived.current = true;
+    const stopIdx = Math.min(routeIdx.current + 1, STOP_EXERCISES.length - 1);
+    beginStop(stopIdx);
+    lastSqueezeCount.current = handState.squeezeCount;
+    // Restore lean prompt for lean drills.
+    const ex = STOP_EXERCISES[stopIdx];
+    if (ex?.type === 'lean') stopState.prompt = 'Lean LEFT';
+  };
+
+  // Try to advance the guided route with key "1" (level) or "2" (height).
+  // Gated on finishing the current stop exercise (same as the clickable HUD).
+  const tryAdvance = (key) => {
+    if (!stopState.canAdvance || stopState.nextKey !== key) return false;
+    const cand = routeIdx.current + 1;
+    if (cand >= ROUTE.length) return false;
+    const prevY = routeIdx.current >= 0 ? ROUTE[routeIdx.current].pos[1] : GROUND_Y;
+    const heightMove = Math.abs(ROUTE[cand].pos[1] - prevY) >= 0.15;
+    const wantHeight = key === '2';
+    if (wantHeight !== heightMove) return false;
+
+    routeIdx.current = cand;
+    arrived.current = false;
+    manualOverride.current = false;
+    stuckTime.current = 0;
+    lastDist.current = Infinity;
+    stopState.arrived = false;
+    stopState.canAdvance = false;
+    stopState.exerciseDone = false;
+    stopState.advanceRequest = null;
+    return true;
+  };
+
   useEffect(() => {
     const onKey = (e) => {
-      const isLevel = e.code === 'Digit1';
-      const isHeight = e.code === 'Digit2';
-      if (!isLevel && !isHeight) return;
-      const cand = routeIdx.current + 1;
-      if (cand >= ROUTE.length) return;
-      const prevY = routeIdx.current >= 0 ? ROUTE[routeIdx.current].pos[1] : GROUND_Y;
-      const heightMove = Math.abs(ROUTE[cand].pos[1] - prevY) >= 0.15;
-      if ((isHeight && heightMove) || (isLevel && !heightMove)) {
-        routeIdx.current = cand;
-        arrived.current = false;
-        manualOverride.current = false;
-        stuckTime.current = 0;
-        lastDist.current = Infinity;
-      }
+      if (e.code === 'Digit1') tryAdvance('1');
+      else if (e.code === 'Digit2') tryAdvance('2');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useFrame((_, dtRaw) => {
@@ -130,15 +166,59 @@ export default function Character({ active = true }) {
     if (!rb) return;
     const dt = Math.min(dtRaw, 0.05);
 
+    // HUD click → same as pressing 1 / 2
+    if (stopState.advanceRequest) {
+      const k = stopState.advanceRequest;
+      stopState.advanceRequest = null;
+      tryAdvance(k);
+    }
+
     const keys = active ? getKeys() : {};
     const { forward, back, left, right, brake } = keys;
 
-    // Hand exercises (MediaPipe) merge with keyboard. Fist walk = forward;
-    // hand lean steers left / right. Keyboard still wins when pressed.
+    // While parked at a stop doing an exercise, hands only count for the drill
+    // (they do not steer the fox or cancel the guided route).
+    const exercising = stopState.arrived && !stopState.exerciseDone;
     const hand = handState;
-    const handForward = active && (hand.walk || hand.squeeze) ? 1 : 0;
+
+    // Poll fist squeezes / lean hits for the current stop drill.
+    if (exercising && active) {
+      const ex = STOP_EXERCISES[stopState.stopIndex];
+      if (ex?.type === 'fist') {
+        if (hand.squeezeCount > lastSqueezeCount.current) {
+          const n = hand.squeezeCount - lastSqueezeCount.current;
+          lastSqueezeCount.current = hand.squeezeCount;
+          for (let i = 0; i < n; i += 1) markExerciseProgress();
+        }
+      } else if (ex?.type === 'lean' && hand.leanHitCount > lastLeanHitCount.current) {
+        lastLeanHitCount.current = hand.leanHitCount;
+        const side = hand.leanHit;
+        const want = stopState.leanPhase === 'left' ? -1 : 1;
+        if (side === want && side !== lastLeanSide.current) {
+          lastLeanSide.current = side;
+          markExerciseProgress();
+          stopState.leanPhase = stopState.leanPhase === 'left' ? 'right' : 'left';
+          if (!stopState.exerciseDone) {
+            stopState.prompt =
+              stopState.leanPhase === 'left' ? 'Lean LEFT' : 'Lean RIGHT';
+          }
+        }
+      }
+    } else {
+      lastSqueezeCount.current = hand.squeezeCount;
+      lastLeanHitCount.current = hand.leanHitCount;
+    }
+
+    const handForward =
+      active && !exercising && !stopState.arrived && (hand.walk || hand.squeeze)
+        ? 1
+        : 0;
     const handStrafe =
-      active && hand.tracking && Math.abs(hand.lean) > 0.2
+      active &&
+      !exercising &&
+      !stopState.arrived &&
+      hand.tracking &&
+      Math.abs(hand.lean) > 0.2
         ? hand.lean
         : 0;
 
@@ -169,7 +249,7 @@ export default function Character({ active = true }) {
     // (also drops an in-progress auto-climb / walk-off).
     const manualDrive =
       forward || back || left || right || handForward > 0 || Math.abs(handStrafe) > 0.2;
-    if (active && manualDrive) {
+    if (active && manualDrive && !exercising) {
       if (routeIdx.current >= 0) manualOverride.current = true;
       if (climbing.current && climbing.current.targetY !== undefined) {
         rb.setBodyType(rapier.RigidBodyType.Dynamic, true);
@@ -227,7 +307,10 @@ export default function Character({ active = true }) {
       rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
     };
 
-    if (climbing.current) {
+    // Parked at a stop (spawn or waypoint): hold still until 1/2 advances.
+    if (active && stopState.arrived && !climbing.current && !dismount.current) {
+      standStill();
+    } else if (climbing.current) {
       // ---- CLIMBING (manual: W/S; auto-path: rises to targetY) ----
       const L = climbing.current;
       const auto = L.targetY !== undefined;
@@ -302,14 +385,19 @@ export default function Character({ active = true }) {
       // ---- GUIDED ROUTE: auto-walk/climb toward the current waypoint ----
       const wp = ROUTE[routeIdx.current];
       if (arrived.current) {
-        standStill(); // reached this waypoint; wait for the next key press
+        standStill(); // reached this waypoint; wait for the stop exercise + next key
       } else if (wp.mode === 'climb') {
         const L = nearestLadder(t.x, t.z);
         if (!L) {
-          arrived.current = true;
+          arriveAtStop();
         } else if (Math.hypot(L.base[0] - t.x, L.base[2] - t.z) < CHARACTER.ladderGrabRange) {
           // grab and auto-climb up the ladder, then step off toward the next wp
-          grabClimb(L, { targetY: wp.pos[1], onDone: () => { arrived.current = true; } });
+          grabClimb(L, {
+            targetY: wp.pos[1],
+            onDone: () => {
+              arriveAtStop();
+            },
+          });
         } else {
           walkDir(L.base[0] - t.x, L.base[2] - t.z);
         }
@@ -334,7 +422,7 @@ export default function Character({ active = true }) {
           lastDist.current = dist;
         } else {
           standStill();
-          arrived.current = true;
+          arriveAtStop();
         }
       }
     } else if (active) {

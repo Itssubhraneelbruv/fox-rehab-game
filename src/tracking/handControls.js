@@ -36,10 +36,16 @@ export const handState = {
   tracking: false,
   /** Edge-triggered walk pulse (true for one sample after a fist squeeze). */
   squeeze: false,
+  /** Monotonic counter — increments on each closed-fist squeeze (safe to poll). */
+  squeezeCount: 0,
   /** Hold-to-walk while fists stay closed near center. */
   walk: false,
   /** -1..1 continuous strafe / turn intent. */
   lean: 0,
+  /** Last strong lean side hit: -1 | 0 | 1. */
+  leanHit: 0,
+  /** Increments whenever a strong lean hit is registered. */
+  leanHitCount: 0,
   fist: 0,
   pan: 0,
   gestureLabel: '—',
@@ -63,6 +69,7 @@ export class HandControls {
     this.prevMidX = 0.5;
     this.panVel = 0;
     this.smoothedPan = 0;
+    this.leanArmed = true;
     this._raf = 0;
   }
 
@@ -219,8 +226,19 @@ export class HandControls {
     }
 
     handState.squeeze = squeeze;
+    if (squeeze) handState.squeezeCount += 1;
     handState.walk = walk;
     handState.lean = lean;
+
+    // Edge lean hits for stop exercises (return to center to re-arm).
+    handState.leanHit = 0;
+    if (Math.abs(lean) < 0.22) {
+      this.leanArmed = true;
+    } else if (this.leanArmed && Math.abs(lean) > 0.55) {
+      handState.leanHit = lean < 0 ? -1 : 1;
+      handState.leanHitCount += 1;
+      this.leanArmed = false;
+    }
 
     if (walk && Math.abs(lean) > 0.35) {
       handState.hint =

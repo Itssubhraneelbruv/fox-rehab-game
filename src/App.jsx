@@ -13,6 +13,7 @@ import PropPlacer from './dev/PropPlacer';
 import PropReadout from './dev/PropReadout';
 import { WORLD_TRANSFORM, GROUND_Y } from './config';
 import { HandControls, handState } from './tracking/handControls';
+import StopHud from './stops/StopHud';
 import './handHud.css';
 
 // Show collider wireframes (floor/walls). Set false for the clean look.
@@ -197,12 +198,14 @@ export default function App() {
         </div>
         <p className="hand-hint">{hud.hint}</p>
         <ul className="hand-help">
-          <li><b>Walk</b> — open palm → closed fist</li>
-          <li><b>Steer</b> — slide hands left / right (fists closed)</li>
-          <li><b>Keys</b> — WASD still works · C freecam</li>
+          <li><b>At stops</b> — finish the drill, then click 1 or 2</li>
+          <li><b>1</b> — next level step · <b>2</b> — next height step</li>
+          <li><b>WASD</b> — free roam · <b>C</b> freecam</li>
         </ul>
         {hud.walk && <div className="hand-badge">Walking</div>}
       </aside>
+
+      {!freeCam && <StopHud />}
 
       {freeCam && (
         <PropReadout

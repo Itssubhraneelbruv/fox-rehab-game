@@ -10,7 +10,10 @@
  *   wave    — slide hands left / right (alternating)
  *   hold    — hold open palms for holdSec seconds
  *
- * Flow: arrive → demo motion → complete drill → auto-advance (1 level / 2 height).
+ * Flow: arrive → demo (optional custom video) → minigame drill → auto-advance.
+ *
+ * Videos: drop clips in public/media/exercises/ (see README there),
+ * or set `video: '/media/exercises/my-clip.webm'` per stop below.
  *
  * Stop 0 = spawn. Stops 1..N = arriving at ROUTE[i-1].
  */
@@ -23,6 +26,7 @@ export const STOP_EXERCISES = [
     title: 'Floor start',
     blurb: 'Warm up with open palms before the ramp.',
     type: 'open',
+    // video: '/media/exercises/open.webm',
     reps: 3,
     prompt: 'Open palm × 3',
     nextKey: '1',
@@ -33,6 +37,7 @@ export const STOP_EXERCISES = [
     title: 'At the ramp',
     blurb: 'Steady fists, then climb the plank.',
     type: 'fist',
+    // video: '/media/exercises/fist.webm',
     reps: 3,
     prompt: 'Fist squeeze × 3',
     nextKey: '2',
@@ -43,6 +48,7 @@ export const STOP_EXERCISES = [
     title: 'Top of the plank',
     blurb: 'Nod up and down — balance on the high plank.',
     type: 'head',
+    // video: '/media/exercises/head.webm',
     reps: 4,
     prompt: 'Nod UP, then DOWN × 2 each',
     nextKey: '1',
@@ -53,6 +59,7 @@ export const STOP_EXERCISES = [
     title: 'Before the ladder',
     blurb: 'Wave left and right — loosen up for the climb.',
     type: 'wave',
+    // video: '/media/exercises/wave.webm',
     reps: 4,
     prompt: 'Wave LEFT, then RIGHT × 2 each',
     nextKey: '2',
@@ -63,6 +70,7 @@ export const STOP_EXERCISES = [
     title: 'First ledge',
     blurb: 'Thumbs up — one ladder down, another ahead.',
     type: 'thumb',
+    // video: '/media/exercises/thumb.webm',
     reps: 3,
     prompt: 'Thumbs up × 3',
     nextKey: '2',
@@ -73,6 +81,7 @@ export const STOP_EXERCISES = [
     title: 'Second ledge',
     blurb: 'Hold open palms steady before the mid path.',
     type: 'hold',
+    // video: '/media/exercises/hold.webm',
     reps: 3,
     holdSec: 3,
     prompt: 'Hold open palms 3 seconds',
@@ -84,6 +93,7 @@ export const STOP_EXERCISES = [
     title: 'Mid path',
     blurb: 'Victory pose — next rise goes toward the rope.',
     type: 'victory',
+    // video: '/media/exercises/victory.webm',
     reps: 3,
     prompt: 'Victory / peace × 3',
     nextKey: '2',
@@ -159,6 +169,8 @@ export const stopState = {
   canAdvance: false,
   complete: false,
   advanceRequest: null, // '1' | '2' | null
+  /** Bumps on each counted rep — minigame / fox hop listen to this. */
+  repPulse: 0,
 };
 
 export function syncStopUi(index) {
@@ -195,6 +207,7 @@ export function markExerciseProgress() {
   if (!ex || stopState.exerciseDone || !stopState.arrived) return;
 
   stopState.repsDone = Math.min(stopState.repsNeeded, stopState.repsDone + 1);
+  stopState.repPulse += 1;
   if (stopState.repsDone >= stopState.repsNeeded) {
     stopState.exerciseDone = true;
     stopState.canAdvance = ex.nextKey != null;

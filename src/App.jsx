@@ -18,6 +18,7 @@ import { HandControls, handState } from './tracking/handControls';
 import { gameFlow } from './flow/gameFlow';
 import StopHud from './stops/StopHud';
 import ExerciseDemo from './stops/ExerciseDemo';
+import StopMinigame from './stops/StopMinigame';
 import VictoryScreen from './stops/VictoryScreen';
 import './handHud.css';
 
@@ -187,6 +188,7 @@ export default function App() {
 
       <IntroBanner visible={!freeCam} />
       <ExerciseDemo visible={!freeCam && (phase === 'playing' || phase === 'victory')} />
+      <StopMinigame visible={!freeCam && phase === 'playing'} />
       <VictoryScreen visible={!freeCam} />
 
       <aside
@@ -215,8 +217,8 @@ export default function App() {
           {phase === 'intro' ? 'Watch the path from the apple…' : hud.hint}
         </p>
         <ul className="hand-help">
-          <li><b>At stops</b> — watch the demo, then copy the drill</li>
-          <li><b>Drills</b> — fist · open · wave · nod · thumb · victory · hold</li>
+          <li><b>At stops</b> — demo video + path minigame</li>
+          <li><b>Videos</b> — drop clips in public/media/exercises/</li>
           <li><b>WASD</b> — free roam · <b>C</b> freecam</li>
         </ul>
         {hud.walk && phase === 'playing' && <div className="hand-badge">Walking</div>}

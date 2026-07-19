@@ -81,6 +81,8 @@ export default function Character({ active = true }) {
   const lastHeadHitCount = useRef(0);
   const lastPanHitCount = useRef(0);
   const lastAltSide = useRef(0);
+  const lastRepPulse = useRef(0);
+  const lastHoldFloor = useRef(0);
 
   const { scene, animations } = useGLTF('/character/character.glb');
   const { actions, names } = useAnimations(animations, visual);
@@ -216,10 +218,12 @@ export default function Character({ active = true }) {
         const need = ex.holdSec ?? ex.reps;
         if (hand.openHeld) stopState.holdAccum += dt;
         else stopState.holdAccum = Math.max(0, stopState.holdAccum - dt * 0.6);
-        stopState.repsDone = Math.min(
-          stopState.repsNeeded,
-          Math.floor(stopState.holdAccum),
-        );
+        const floorSec = Math.floor(stopState.holdAccum);
+        stopState.repsDone = Math.min(stopState.repsNeeded, floorSec);
+        if (floorSec > lastHoldFloor.current) {
+          lastHoldFloor.current = floorSec;
+          stopState.repPulse += 1;
+        }
         stopState.prompt = `Hold open palms… ${Math.min(need, stopState.holdAccum).toFixed(1)}s / ${need}s`;
         if (stopState.holdAccum >= need && !stopState.exerciseDone) {
           stopState.repsDone = stopState.repsNeeded;
@@ -258,6 +262,7 @@ export default function Character({ active = true }) {
       }
     } else {
       syncDrillCounters();
+      lastHoldFloor.current = 0;
     }
 
     // Auto (or HUD) 1/2 — run AFTER the drill so the last rep advances
@@ -510,6 +515,17 @@ export default function Character({ active = true }) {
       }
     } else {
       playClip(names[CHARACTER.idleIndex]); // freecam: idle
+    }
+
+    // Each counted rep: little hop so the fox "feels" the exercise
+    // (applied after standStill so it isn't zeroed the same frame).
+    if (stopState.repPulse > lastRepPulse.current) {
+      lastRepPulse.current = stopState.repPulse;
+      if (!climbing.current) {
+        const lv = rb.linvel();
+        rb.setLinvel({ x: lv.x, y: Math.max(lv.y, 1.15), z: lv.z }, true);
+        playClip(names[CHARACTER.climbIndex] ?? names[CHARACTER.walkIndex]);
+      }
     }
 
     // Victory: hop clip + spin in place.

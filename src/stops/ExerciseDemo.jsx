@@ -1,16 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { STOP_EXERCISES } from './exercises';
+import { demoSourcesFor } from './demoVideos';
 import { gameFlow } from '../flow/gameFlow';
 import './ExerciseDemo.css';
 
 /**
- * Big motion-graphic "video" of the current stop exercise.
- * Plays full-bleed on arrival, then settles into a corner while the player copies it.
+ * Big exercise demo at each stop.
+ * Plays your clip from public/media/exercises/ when present;
+ * otherwise falls back to the motion-graphic figure.
  */
 export default function ExerciseDemo({ visible }) {
   const [token, setToken] = useState(0);
   const [stopIndex, setStopIndex] = useState(0);
   const [mode, setMode] = useState('hidden'); // hidden | full | mini
+  const [useVideo, setUseVideo] = useState(true);
+  const videoRef = useRef(null);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -18,6 +22,7 @@ export default function ExerciseDemo({ visible }) {
         setToken(gameFlow.demoToken);
         setStopIndex(gameFlow.demoStopIndex);
         setMode('full');
+        setUseVideo(true);
       }
     }, 80);
     return () => window.clearInterval(id);
@@ -29,19 +34,48 @@ export default function ExerciseDemo({ visible }) {
     return () => window.clearTimeout(id);
   }, [mode, token]);
 
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || !useVideo) return undefined;
+    el.load();
+    const play = el.play();
+    if (play?.catch) play.catch(() => {});
+    return undefined;
+  }, [token, useVideo, stopIndex]);
+
   if (!visible || mode === 'hidden') return null;
 
   const ex = STOP_EXERCISES[stopIndex] ?? STOP_EXERCISES[0];
+  const sources = demoSourcesFor(ex);
 
   return (
     <div className={`ex-demo ex-demo--${mode}`} aria-label="Exercise demonstration">
       <div className="ex-demo-frame">
         <div className={`ex-demo-stage ex-demo-stage--${ex.type}`}>
-          <DemoFigure type={ex.type} />
+          {useVideo && sources.length > 0 ? (
+            <video
+              key={`${token}-${sources[0]}`}
+              ref={videoRef}
+              className="ex-demo-video"
+              muted
+              loop
+              playsInline
+              autoPlay
+              onError={() => setUseVideo(false)}
+            >
+              {sources.map((src) => (
+                <source key={src} src={src} />
+              ))}
+            </video>
+          ) : (
+            <DemoFigure type={ex.type} />
+          )}
           <div className="ex-demo-scan" />
         </div>
         <div className="ex-demo-copy">
-          <span className="ex-demo-kicker">Follow along</span>
+          <span className="ex-demo-kicker">
+            {useVideo && sources.length > 0 ? 'Your demo' : 'Follow along'}
+          </span>
           <strong>{ex.title}</strong>
           <p>{ex.prompt}</p>
         </div>

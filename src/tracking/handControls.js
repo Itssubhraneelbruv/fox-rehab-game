@@ -31,12 +31,14 @@ const T = {
   headFull: 0.55,
   headHitThreshold: 0.62,
   headRecenter: 0.2,
-  /** Forgiving swipe detection for rehab — a gentle sideways motion counts. */
-  panHitThreshold: 0.26,
-  panRecenter: 0.12,
-  /** …or a quick sideways flick (velocity), even if the hand barely leaves center. */
-  swipeVel: 0.95,
-  swipeVelReset: 0.5,
+  /**
+   * Rehab swipe detection is motion-based: any sideways hand movement fires a
+   * swipe in that direction. Very forgiving — no centering or precise path.
+   */
+  panHitThreshold: 0.2, // fallback: a held sideways reach also counts
+  swipeTrigger: 0.4, // smoothed sideways speed to fire a swipe
+  swipeArmBelow: 0.22, // hand slower than this re-arms the next swipe
+  swipeCooldownSec: 0.45, // ignore the return stroke right after a swipe
   cameraWidth: 1280,
   cameraHeight: 720,
 };
@@ -98,6 +100,7 @@ export class HandControls {
     this.smoothedHead = 0;
     this.headArmed = true;
     this.panArmed = true;
+    this.swipeCool = 0;
     this._raf = 0;
   }
 
@@ -232,19 +235,22 @@ export class HandControls {
     this.smoothedPan = this.smoothedPan * 0.45 + rawPan * 0.55;
     const pan = this.smoothedPan;
 
-    // Wave hits for stop drills — rehab-lenient: a small sideways reach OR a
-    // quick sideways flick both count. Re-arm once hand slows near center.
-    const reached = Math.abs(pan) >= T.panHitThreshold;
-    const flicked = Math.abs(this.panVel) >= T.swipeVel;
-    if (Math.abs(pan) < T.panRecenter && Math.abs(this.panVel) < T.swipeVelReset) {
-      this.panArmed = true;
-    } else if (this.panArmed && (reached || flicked)) {
-      // Direction: prefer held position; else the flick direction.
-      // (midX increasing → pan negative → 'left', so panVel>0 ⇒ left.)
-      const dir = reached ? (pan < 0 ? -1 : 1) : this.panVel > 0 ? -1 : 1;
+    // Wave / swipe hits — motion-based and rehab-forgiving. A sideways hand
+    // movement (velocity) OR a held sideways reach fires a swipe in that
+    // direction. Re-arm as soon as the hand slows; a cooldown swallows the
+    // natural return stroke so it isn't read as an opposite swipe.
+    this.swipeCool = Math.max(0, this.swipeCool - dt);
+    const speed = Math.abs(this.panVel);
+    const moving = speed >= T.swipeTrigger;
+    const reaching = Math.abs(pan) >= T.panHitThreshold;
+    if (speed < T.swipeArmBelow) this.panArmed = true;
+    if (this.panArmed && this.swipeCool <= 0 && (moving || reaching)) {
+      // midX increasing (panVel>0) ⇒ 'left' (keeps the prior steering mapping).
+      const dir = moving ? (this.panVel > 0 ? -1 : 1) : pan < 0 ? -1 : 1;
       handState.panHit = dir;
       handState.panHitCount += 1;
       this.panArmed = false;
+      this.swipeCool = T.swipeCooldownSec;
     }
 
     const g = bestGestures(result.gestures, this.fistState === 'closed');

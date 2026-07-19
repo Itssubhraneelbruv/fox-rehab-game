@@ -1,10 +1,25 @@
 import { useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { CHARACTER, ROUTE } from '../config';
+import { CAM_BOUNDS, CHARACTER, ROUTE } from '../config';
 import { gameFlow, startPlaying, triggerStopDemo } from '../flow/gameFlow';
+
 /** Matches the placed apple.glb in config PROPS. */
 const APPLE_POS = [-0.1, 2.32, 5.9];
+
+/** Keep the intro cam inside the splat corridor (inset from walls/ceiling). */
+const INTRO_BOUNDS = {
+  min: [
+    Math.max(CAM_BOUNDS.min[0], -1.85),
+    Math.max(CAM_BOUNDS.min[1], -0.45),
+    Math.max(CAM_BOUNDS.min[2], -11.5),
+  ],
+  max: [
+    Math.min(CAM_BOUNDS.max[0], 1.95),
+    Math.min(CAM_BOUNDS.max[1], 3.15),
+    Math.min(CAM_BOUNDS.max[2], 6.15),
+  ],
+};
 
 const _pos = new THREE.Vector3();
 const _look = new THREE.Vector3();
@@ -32,6 +47,7 @@ export default function IntroFlight({ enabled = true }) {
     const duration = keys.current[keys.current.length - 1].t;
     const t = Math.min(gameFlow.introT, duration);
     samplePath(keys.current, t, _pos, _look);
+    clampVec(_pos, INTRO_BOUNDS);
     camera.position.copy(_pos);
     camera.lookAt(_look);
 
@@ -59,62 +75,101 @@ function buildKeyframes() {
   const frames = [];
   let t = 0;
 
-  // Beat 1 — linger on the apple.
-  frames.push(frame(t, apple, [0.9, 0.55, 1.1], [0, 0.05, 0]));
-  t += 2.2;
-  frames.push(frame(t, apple, [0.7, 0.45, 0.9], [0, 0.02, 0]));
+  // Beat 1 — linger on the apple from inside the corridor (not past the end wall).
+  frames.push(camFrame(t, apple, {
+    along: -0.55, // toward lower z (into the room)
+    side: 0.35, // slight +x
+    up: 0.28,
+  }));
+  t += 2.0;
+  frames.push(camFrame(t, apple, {
+    along: -0.45,
+    side: 0.15,
+    up: 0.22,
+  }));
 
-  // Beat 2 — fly the route backward (path index 0 is apple, already covered).
+  // Beat 2 — fly the route backward with a short, in-corridor offset.
   for (let i = 1; i < path.length; i += 1) {
     const p = path[i];
     const prev = path[i - 1];
     const dist = Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]);
-    t += clamp(0.55 + dist * 0.35, 0.7, 1.6);
-    const elevated = p[1] > 1.5;
-    const off = elevated
-      ? [0.55, 0.35, -0.7]
-      : [0.75, 0.55, -1.0];
-    frames.push(frame(t, p, off, [0, 0.05, 0]));
+    t += clamp(0.5 + dist * 0.32, 0.65, 1.45);
+
+    // Travel direction (prev → p). Sit a little behind that motion, biased
+    // toward corridor center so we don't punch through the right wall.
+    const dx = p[0] - prev[0];
+    const dz = p[2] - prev[2];
+    const len = Math.hypot(dx, dz) || 1;
+    const fdx = dx / len;
+    const fdz = dz / len;
+
+    const elevated = p[1] > 1.2;
+    const along = elevated ? -0.4 : -0.55; // behind travel
+    const side = preferredSide(p[0]); // pull toward x≈0
+    const up = elevated ? 0.22 : 0.38;
+
+    frames.push({
+      t,
+      pos: clampPos([
+        p[0] + fdx * along + side,
+        p[1] + up,
+        p[2] + fdz * along,
+      ]),
+      look: [p[0], p[1] + 0.06, p[2]],
+    });
   }
 
   // Beat 3 — settle into the chase-cam seat behind the fox.
-  t += 1.4;
-  const hx = 0;
-  const hz = 1;
+  t += 1.25;
   const lookY = spawn[1] + CHARACTER.camLookHeight;
   const horiz = CHARACTER.camDistance * Math.cos(CHARACTER.camAngle);
   const vert = CHARACTER.camDistance * Math.sin(CHARACTER.camAngle);
+  const seat = clampPos([spawn[0], lookY + vert, spawn[2] - horiz]);
   frames.push({
     t,
-    pos: [
-      spawn[0] - hx * horiz,
-      lookY + vert,
-      spawn[2] - hz * horiz,
-    ],
+    pos: seat,
     look: [spawn[0], lookY, spawn[2]],
   });
 
-  // Hold a breath on the player before gameplay.
-  t += 1.0;
+  t += 0.9;
   frames.push({
     t,
-    pos: [
-      spawn[0] - hx * horiz,
-      lookY + vert,
-      spawn[2] - hz * horiz,
-    ],
+    pos: seat,
     look: [spawn[0], lookY, spawn[2]],
   });
 
   return frames;
 }
 
-function frame(t, target, offset, lookBias) {
+/** Camera frame looking at `target`, offset in "room" space (not world axes alone). */
+function camFrame(t, target, { along, side, up }) {
+  // Default "along" is -Z (into the corridor from the apple end).
   return {
     t,
-    pos: [target[0] + offset[0], target[1] + offset[1], target[2] + offset[2]],
-    look: [target[0] + lookBias[0], target[1] + lookBias[1], target[2] + lookBias[2]],
+    pos: clampPos([target[0] + side, target[1] + up, target[2] + along]),
+    look: [target[0], target[1] + 0.04, target[2]],
   };
+}
+
+/** Prefer an offset toward corridor center so right-wall platforms don't clip. */
+function preferredSide(x) {
+  if (x > 1.2) return -0.55; // path is on the right — stand left of it
+  if (x < -1.0) return 0.45; // far-left ceiling — stand right of it
+  return 0.1;
+}
+
+function clampPos(p) {
+  return [
+    clamp(p[0], INTRO_BOUNDS.min[0], INTRO_BOUNDS.max[0]),
+    clamp(p[1], INTRO_BOUNDS.min[1], INTRO_BOUNDS.max[1]),
+    clamp(p[2], INTRO_BOUNDS.min[2], INTRO_BOUNDS.max[2]),
+  ];
+}
+
+function clampVec(v, b) {
+  v.x = clamp(v.x, b.min[0], b.max[0]);
+  v.y = clamp(v.y, b.min[1], b.max[1]);
+  v.z = clamp(v.z, b.min[2], b.max[2]);
 }
 
 function samplePath(frames, t, outPos, outLook) {

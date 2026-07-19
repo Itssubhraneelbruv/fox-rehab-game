@@ -266,8 +266,9 @@ export default function Character({ active = true }) {
     }
 
     // Auto (or HUD) 1/2 — run AFTER the drill so the last rep advances
-    // in the same frame. Keep the request if tryAdvance fails.
-    if (stopState.advanceRequest) {
+    // in the same frame. A full-screen stop game (fist catch) holds the route
+    // until the player exits it.
+    if (stopState.advanceRequest && !stopState.miniActive) {
       const k = stopState.advanceRequest;
       if (tryAdvance(k)) stopState.advanceRequest = null;
     }

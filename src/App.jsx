@@ -19,6 +19,7 @@ import { gameFlow } from './flow/gameFlow';
 import StopHud from './stops/StopHud';
 import ExerciseDemo from './stops/ExerciseDemo';
 import BirdGame from './stops/BirdGame';
+import FistCatchStop from './stops/FistCatchStop';
 import VictoryScreen from './stops/VictoryScreen';
 import './handHud.css';
 
@@ -189,6 +190,7 @@ export default function App() {
       <IntroBanner visible={!freeCam} />
       <ExerciseDemo visible={!freeCam && (phase === 'playing' || phase === 'victory')} />
       <BirdGame visible={!freeCam && phase === 'playing'} />
+      <FistCatchStop visible={!freeCam && phase === 'playing'} />
       <VictoryScreen visible={!freeCam} />
 
       <aside

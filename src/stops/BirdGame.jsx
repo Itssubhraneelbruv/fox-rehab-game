@@ -179,7 +179,9 @@ function FallingChick({ rescued }) {
 
 function snap() {
   const ex = STOP_EXERCISES[stopState.stopIndex];
-  const active = stopState.arrived && !stopState.complete && ex != null;
+  // Fist stops use the dedicated full-screen FistCatchGame instead.
+  const active =
+    stopState.arrived && !stopState.complete && ex != null && ex.type !== 'fist';
   const need = ex?.type === 'hold' ? (ex.holdSec ?? ex.reps) : (ex?.reps ?? 1);
   const done = stopState.repsDone;
 

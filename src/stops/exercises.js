@@ -180,6 +180,8 @@ export const stopState = {
   advanceRequest: null, // '1' | '2' | null
   /** Bumps on each counted rep — minigame / fox hop listen to this. */
   repPulse: 0,
+  /** A full-screen stop game (e.g. fist catch) owns the moment — hold the route. */
+  miniActive: false,
 };
 
 export function syncStopUi(index) {
@@ -196,6 +198,7 @@ export function syncStopUi(index) {
   stopState.holdAccum = 0;
   stopState.exerciseDone = false;
   stopState.canAdvance = false;
+  stopState.miniActive = false;
   stopState.complete = index >= STOP_EXERCISES.length - 1 && stopState.exerciseDone;
 }
 
@@ -234,4 +237,20 @@ export function altPrompt(ex, phase) {
   if (ex?.type === 'head') return phase === 'a' ? 'Nod UP' : 'Nod DOWN';
   if (ex?.type === 'wave') return phase === 'a' ? 'Wave LEFT' : 'Wave RIGHT';
   return ex?.prompt ?? '';
+}
+
+/** Force the current stop's drill complete (used when a stop game is exited). */
+export function forceCompleteStop() {
+  const ex = STOP_EXERCISES[stopState.stopIndex];
+  if (!ex) return;
+  stopState.repsDone = stopState.repsNeeded;
+  if (!stopState.exerciseDone) {
+    stopState.exerciseDone = true;
+    stopState.canAdvance = ex.nextKey != null;
+    if (ex.nextKey != null) stopState.advanceRequest = ex.nextKey;
+    else {
+      stopState.complete = true;
+      triggerVictory();
+    }
+  }
 }

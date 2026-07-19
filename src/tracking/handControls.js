@@ -48,6 +48,8 @@ export const handState = {
   squeeze: false,
   squeezeCount: 0,
   walk: false,
+  /** True while a strong fist is held (boolean input for the catch game). */
+  fistClosed: false,
   /** True while Open_Palm is held (for hold drills). */
   openHeld: false,
   /** Edge: newly opened palm. */
@@ -207,6 +209,7 @@ export class HandControls {
       this.prevPose = 'none';
       handState.tracking = false;
       handState.walk = false;
+      handState.fistClosed = false;
       handState.gestureLabel = 'none';
       handState.hint = headHint(headPitch) ?? 'Show both hands clearly to the camera.';
       return;
@@ -303,6 +306,7 @@ export class HandControls {
     handState.squeeze = squeeze;
     if (squeeze) handState.squeezeCount += 1;
     handState.walk = walk;
+    handState.fistClosed = this.fistState === 'closed';
 
     const hh = headHint(headPitch);
     if (hh) {

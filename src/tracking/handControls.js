@@ -35,14 +35,14 @@ const T = {
    * Rehab swipe detection is motion-based: any sideways hand movement fires a
    * swipe in that direction. Very forgiving — no centering or precise path.
    */
-  panHitThreshold: 0.2, // fallback: a held sideways reach also counts
-  swipeTrigger: 0.4, // smoothed sideways speed to fire a swipe
-  swipeArmBelow: 0.22, // hand slower than this re-arms the next swipe
-  swipeCooldownSec: 0.45, // ignore the return stroke right after a swipe
+  panHitThreshold: 0.16, // fallback: a small held sideways reach also counts
+  swipeTrigger: 0.28, // smoothed sideways speed to fire a swipe (catches flicks)
+  swipeArmBelow: 0.18, // must dip below this to re-arm (gap avoids double-fire)
+  swipeCooldownSec: 0.28, // shorter — allow rapid flicks
   /** Forgiving pinch/snip detection (thumb–index) for the Snipper game. */
-  pinchClose: 0.5, // normalized thumb–index distance to count as a snip
-  pinchOpen: 0.72, // must open past this to re-arm the next snip
-  pinchCooldownSec: 0.4,
+  pinchClose: 0.6, // normalized thumb–index distance to count as a snip
+  pinchOpen: 0.68, // small reopen re-arms the next snip
+  pinchCooldownSec: 0.28,
   cameraWidth: 1280,
   cameraHeight: 720,
 };

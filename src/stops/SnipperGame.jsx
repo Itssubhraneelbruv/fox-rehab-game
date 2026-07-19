@@ -171,10 +171,10 @@ export default function SnipperGame({
       if (c) {
         c.sway += dt;
         if (c.status === 'active') {
-          if (c.y < c.restY) c.y = Math.min(c.restY, c.y + 60 * dt);
-          else if (!c.enteredAt) c.enteredAt = now;
-          c.timeLeft -= dt;
-          if (c.timeLeft <= 0) {
+          // Cages drift slowly downward the whole time (never stationary).
+          c.y += c.vy * dt;
+          if (!c.enteredAt && c.y > 6) c.enteredAt = now;
+          if (c.y > 104) {
             c.status = 'gone';
             c.goneAt = now;
             s.missedCages += 1;
@@ -369,16 +369,16 @@ function fresh() {
 function spawnCage(s) {
   const requiredDir = s.nextDir;
   s.nextDir = requiredDir === 'left' ? 'right' : 'left';
-  // Calm pacing: generous window that shrinks only gently across the session.
-  const window = Math.max(3.2, 6.5 - s.presented * 0.16);
+  // Cages slowly fall from the top; fall speed rises gently over the session,
+  // so the reaction window shrinks while staying calm and generous.
+  const vy = Math.min(32, 14 + s.presented * 0.9); // % per second
   s.cage = {
     id: Date.now(),
     emoji: BIRDS[Math.floor(Math.random() * BIRDS.length)],
-    x: 30 + Math.random() * 40,
-    y: -8,
-    restY: 34 + Math.random() * 12,
+    x: 26 + Math.random() * 48,
+    y: -10,
+    vy,
     requiredDir,
-    timeLeft: window,
     sway: Math.random() * Math.PI,
     status: 'active',
     enteredAt: 0,

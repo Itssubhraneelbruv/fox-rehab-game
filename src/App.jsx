@@ -154,7 +154,6 @@ export default function App() {
             <Boundaries />
             <Suspense fallback={null}>
               <Props />
-              <AppleMarker />
             </Suspense>
             <Suspense fallback={null}>
               <Character active={playing || phase === 'victory'} />

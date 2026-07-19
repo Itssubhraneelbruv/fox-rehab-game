@@ -19,7 +19,7 @@ import './handHud.css';
 // Show collider wireframes (floor/walls). Set false for the clean look.
 const DEBUG = false;
 const DEG = Math.PI / 180;
-const PROP_URLS = ['/models/rope.glb', '/models/plank.glb', '/models/books.glb'];
+const PROP_URLS = ['/models/rope.glb', '/models/apple.glb','/models/plank.glb', '/models/books.glb'];
 
 // Each route step is gated by a gesture: a same-level step = clench the hand
 // (key 1), a height-change step = nod the head (key 2). REQUIRED presses per step.

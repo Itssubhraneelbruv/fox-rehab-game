@@ -12,16 +12,23 @@ import {
 } from '@mediapipe/tasks-vision';
 
 const T = {
-  modelScoreThreshold: 0.28,
-  closedScore: 0.38,
-  openScore: 0.32,
-  openHoldSec: 0.06,
-  closedHoldSec: 0.07,
-  squeezeCooldownSec: 0.22,
-  driveCenterPan: 0.4,
-  maxPanVelForSqueeze: 2.4,
-  leanDeadzone: 0.2,
-  leanFull: 0.55,
+  /** MediaPipe min score to even return a gesture label. */
+  modelScoreThreshold: 0.25,
+  /**
+   * Closed_Fist at 90%+ is good enough — don't demand a perfect fist.
+   * Hysteresis: once locked, stay closed until score dips below keepClosedScore.
+   */
+  closedScore: 0.9,
+  keepClosedScore: 0.75,
+  openScore: 0.35,
+  openHoldSec: 0.04,
+  closedHoldSec: 0.04,
+  squeezeCooldownSec: 0.16,
+  /** Wider — squeezes still count a bit off-center. */
+  driveCenterPan: 0.65,
+  maxPanVelForSqueeze: 3.5,
+  leanDeadzone: 0.18,
+  leanFull: 0.5,
   cameraWidth: 1280,
   cameraHeight: 720,
 };
@@ -171,7 +178,10 @@ export class HandControls {
     this.smoothedPan = this.smoothedPan * 0.45 + rawPan * 0.55;
     const pan = this.smoothedPan;
 
-    const { state: seen, score, label } = bestFist(result.gestures);
+    const { state: seen, score, label } = bestFist(
+      result.gestures,
+      this.fistState === 'closed',
+    );
     handState.fist = seen === 'closed' ? score : seen === 'open' ? 1 - score : 0.45;
     handState.pan = pan;
     handState.gestureLabel = label;
@@ -186,36 +196,45 @@ export class HandControls {
       if (this.openHold >= T.openHoldSec) this.fistState = 'open';
     } else if (seen === 'closed') {
       this.closedHold += dt;
+      // Lenient arming: no perfect open→closed cycle — 90%+ fist is enough.
       const armed =
         this.fistState === 'open' ||
-        (this.fistState === 'unknown' && this.openHold >= T.openHoldSec * 0.4);
+        this.fistState === 'unknown' ||
+        this.fistState === 'closed';
       const nearCenter = Math.abs(pan) < T.driveCenterPan;
+      const strongFist = score >= T.closedScore;
+      const holdingFist =
+        strongFist || (this.fistState === 'closed' && score >= T.keepClosedScore);
 
       if (
         armed &&
+        holdingFist &&
         this.closedHold >= T.closedHoldSec &&
-        score >= T.closedScore &&
         this.squeezeCool <= 0 &&
         Math.abs(this.panVel) < T.maxPanVelForSqueeze &&
-        nearCenter
+        (nearCenter || this.fistState === 'open' || this.fistState === 'unknown')
       ) {
-        squeeze = true;
-        this.squeezeCool = T.squeezeCooldownSec;
+        // Edge squeeze: only fire when newly closing (was not already closed).
+        if (this.fistState !== 'closed') {
+          squeeze = true;
+          this.squeezeCool = T.squeezeCooldownSec;
+        }
         this.fistState = 'closed';
         this.openHold = 0;
-      } else if (this.closedHold >= T.closedHoldSec) {
+      } else if (holdingFist && this.closedHold >= T.closedHoldSec) {
         this.fistState = 'closed';
         this.openHold = 0;
       }
 
       // Hold fists to keep walking (also while leaning to strafe-walk).
-      walk =
-        this.fistState === 'closed' &&
-        score >= T.closedScore &&
-        this.closedHold >= T.closedHoldSec;
+      walk = holdingFist && this.closedHold >= T.closedHoldSec;
     } else {
-      this.openHold = Math.max(0, this.openHold - dt * 0.25);
-      this.closedHold = Math.max(0, this.closedHold - dt * 0.25);
+      // Soft decay — brief "unknown" frames shouldn't kill a fist streak.
+      this.openHold = Math.max(0, this.openHold - dt * 0.15);
+      this.closedHold = Math.max(0, this.closedHold - dt * 0.15);
+      if (this.closedHold <= 0 && this.fistState === 'closed') {
+        this.fistState = 'unknown';
+      }
     }
 
     // Continuous lean from hand position
@@ -287,29 +306,36 @@ export class HandControls {
   }
 }
 
-function bestFist(gestures) {
+function bestFist(gestures, alreadyClosed = false) {
   let bestClosed = 0;
   let bestOpen = 0;
-  let label = '—';
+  let closedLabel = '—';
+  let openLabel = '—';
   for (const hand of gestures) {
     const top = hand?.[0];
     if (!top) continue;
-    if (top.categoryName === 'Closed_Fist' && top.score >= T.closedScore) {
-      if (top.score > bestClosed) {
-        bestClosed = top.score;
-        label = `Closed_Fist ${Math.round(top.score * 100)}%`;
-      }
+    if (top.categoryName === 'Closed_Fist' && top.score > bestClosed) {
+      bestClosed = top.score;
+      closedLabel = `Closed_Fist ${Math.round(top.score * 100)}%`;
     }
     if (top.categoryName === 'Open_Palm' && top.score > bestOpen) {
       bestOpen = top.score;
-      label = `Open_Palm ${Math.round(top.score * 100)}%`;
+      openLabel = `Open_Palm ${Math.round(top.score * 100)}%`;
     }
   }
-  if (bestClosed >= T.closedScore && bestClosed >= bestOpen) {
-    return { state: 'closed', score: bestClosed, label };
+
+  const closedFloor = alreadyClosed ? T.keepClosedScore : T.closedScore;
+  if (bestClosed >= closedFloor && bestClosed >= bestOpen) {
+    return { state: 'closed', score: bestClosed, label: closedLabel };
   }
   if (bestOpen >= T.openScore && bestOpen > bestClosed) {
-    return { state: 'open', score: bestOpen, label };
+    return { state: 'open', score: bestOpen, label: openLabel };
   }
+  const label =
+    bestClosed >= bestOpen && bestClosed > 0
+      ? closedLabel
+      : bestOpen > 0
+        ? openLabel
+        : '—';
   return { state: 'unknown', score: Math.max(bestClosed, bestOpen), label };
 }

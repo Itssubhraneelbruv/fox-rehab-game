@@ -1,1 +1,7 @@
-html, body, #root { margin: 0; height: 100%; }
+html, body, #root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0e1218;
+}
+#root { position: relative; }

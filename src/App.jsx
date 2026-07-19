@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, Suspense } from 'react';
+import { useState, useEffect, useCallback, Suspense, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Box, KeyboardControls } from '@react-three/drei';
 import { Physics } from '@react-three/rapier';
@@ -12,9 +12,11 @@ import Probe from './dev/Probe';
 import PropPlacer from './dev/PropPlacer';
 import PropReadout from './dev/PropReadout';
 import { WORLD_TRANSFORM, GROUND_Y } from './config';
+import { HandControls, handState } from './tracking/handControls';
+import './handHud.css';
 
 // Show collider wireframes (floor/walls). Set false for the clean look.
-const DEBUG = true;
+const DEBUG = false;
 const DEG = Math.PI / 180;
 const PROP_URLS = ['/models/rope.glb', '/models/books.glb', '/models/plank.glb'];
 
@@ -34,6 +36,18 @@ export default function App() {
   const [transform, setTransform] = useState(WORLD_TRANSFORM);
   // Play mode by default; press C for freecam + placing props.
   const [freeCam, setFreeCam] = useState(false);
+  const [hud, setHud] = useState({
+    hint: 'Starting camera…',
+    gestureLabel: '—',
+    fist: 0,
+    lean: 0,
+    walk: false,
+  });
+
+  const videoRef = useRef(null);
+  const previewRef = useRef(null);
+  const labelRef = useRef(null);
+  const handsRef = useRef(null);
 
   // Prop-placement tool state.
   const [propUrl, setPropUrl] = useState(PROP_URLS[0]);
@@ -47,6 +61,37 @@ export default function App() {
     setPropPos((p) => [x, p[1], z]);
   }, []);
   const dropToFloor = () => setPropPos((p) => [p[0], p[1] - (propBaseY - GROUND_Y), p[2]]);
+
+  // Start MediaPipe hand / fist tracking.
+  useEffect(() => {
+    const video = videoRef.current;
+    const canvas = previewRef.current;
+    const label = labelRef.current;
+    if (!video || !canvas) return undefined;
+
+    const controls = new HandControls(video, canvas, label);
+    handsRef.current = controls;
+    controls.start().catch((err) => {
+      console.warn(err);
+      if (label) label.textContent = 'Camera blocked — use WASD';
+      handState.hint = 'Camera blocked. Use WASD / arrows.';
+    });
+
+    const id = window.setInterval(() => {
+      setHud({
+        hint: handState.hint,
+        gestureLabel: handState.gestureLabel,
+        fist: handState.fist,
+        lean: handState.lean,
+        walk: handState.walk,
+      });
+    }, 80);
+
+    return () => {
+      window.clearInterval(id);
+      controls.stop();
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -130,6 +175,35 @@ export default function App() {
       </KeyboardControls>
 
       <WorldTuner value={transform} onChange={setTransform} />
+
+      <video ref={videoRef} className="hand-webcam" playsInline muted />
+      <aside className="hand-hud" aria-label="Hand exercise controls">
+        <header>
+          <strong>Hand drive</strong>
+          <span ref={labelRef}>Camera off</span>
+        </header>
+        <canvas ref={previewRef} className="hand-preview" />
+        <div className="hand-meters">
+          <label>
+            Fist · <em>{hud.gestureLabel}</em>
+            <i className="bar"><i style={{ width: `${Math.round(hud.fist * 100)}%` }} /></i>
+          </label>
+          <label>
+            Lean
+            <span className="steer">
+              <i style={{ left: `${50 + hud.lean * 42}%` }} />
+            </span>
+          </label>
+        </div>
+        <p className="hand-hint">{hud.hint}</p>
+        <ul className="hand-help">
+          <li><b>Walk</b> — open palm → closed fist</li>
+          <li><b>Steer</b> — slide hands left / right (fists closed)</li>
+          <li><b>Keys</b> — WASD still works · C freecam</li>
+        </ul>
+        {hud.walk && <div className="hand-badge">Walking</div>}
+      </aside>
+
       {freeCam && (
         <PropReadout
           urls={PROP_URLS}

@@ -4,6 +4,7 @@ import { useGLTF, useAnimations, useKeyboardControls } from '@react-three/drei';
 import { RigidBody, CapsuleCollider, useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
 import { CHARACTER, GROUND_Y, CAM_BOUNDS, PROPS, ROUTE } from '../config';
+import { handState } from '../tracking/handControls';
 
 // Climbables (ladders + ropes) derived from placed props. Both GLBs are ~1.0
 // unit tall at scale 1 with origin at the base. We compute the base AND top
@@ -131,8 +132,28 @@ export default function Character({ active = true }) {
 
     const keys = active ? getKeys() : {};
     const { forward, back, left, right, brake } = keys;
-    const f = (forward ? 1 : 0) - (back ? 1 : 0); // W = +1
-    const r = (right ? 1 : 0) - (left ? 1 : 0); // D = +1
+
+    // Hand exercises (MediaPipe) merge with keyboard. Fist walk = forward;
+    // hand lean steers left / right. Keyboard still wins when pressed.
+    const hand = handState;
+    const handForward = active && (hand.walk || hand.squeeze) ? 1 : 0;
+    const handStrafe =
+      active && hand.tracking && Math.abs(hand.lean) > 0.2
+        ? hand.lean
+        : 0;
+
+    const f = clamp(
+      (forward ? 1 : 0) - (back ? 1 : 0) + handForward,
+      -1,
+      1,
+    ); // W / fist = +1
+    const r = clamp(
+      (right ? 1 : 0) -
+        (left ? 1 : 0) +
+        (right || left ? 0 : handStrafe),
+      -1,
+      1,
+    ); // D / lean right = +1
     const t = rb.translation();
 
     // Floor clamp: a mesh-sized (tiny) collider can penetrate the floor slab, so
@@ -144,9 +165,11 @@ export default function Character({ active = true }) {
       t.y = GROUND_Y;
     }
 
-    // WASD pauses the route and hands back manual control (also drops an
-    // in-progress auto-climb / walk-off).
-    if (active && (forward || back || left || right)) {
+    // WASD or hand drive pauses the route and hands back manual control
+    // (also drops an in-progress auto-climb / walk-off).
+    const manualDrive =
+      forward || back || left || right || handForward > 0 || Math.abs(handStrafe) > 0.2;
+    if (active && manualDrive) {
       if (routeIdx.current >= 0) manualOverride.current = true;
       if (climbing.current && climbing.current.targetY !== undefined) {
         rb.setBodyType(rapier.RigidBodyType.Dynamic, true);

@@ -167,13 +167,6 @@ export default function Character({ active = true }) {
     if (!rb) return;
     const dt = Math.min(dtRaw, 0.05);
 
-    // HUD click → same as pressing 1 / 2
-    if (stopState.advanceRequest) {
-      const k = stopState.advanceRequest;
-      stopState.advanceRequest = null;
-      tryAdvance(k);
-    }
-
     const keys = active ? getKeys() : {};
     const { forward, back, left, right, brake } = keys;
 
@@ -210,18 +203,22 @@ export default function Character({ active = true }) {
       lastHeadHitCount.current = hand.headHitCount;
     }
 
+    // Auto (or HUD) 1/2 — run AFTER the drill so the last rep advances
+    // in the same frame. Keep the request if tryAdvance fails.
+    if (stopState.advanceRequest) {
+      const k = stopState.advanceRequest;
+      if (tryAdvance(k)) stopState.advanceRequest = null;
+    }
+
+    // Guided auto-walk owns movement; fists must not yank us into free mode.
+    const onGuidedRoute =
+      routeIdx.current >= 0 && !manualOverride.current && !arrived.current;
+    const handDriveOk =
+      active && !exercising && !stopState.arrived && !onGuidedRoute;
     const handForward =
-      active && !exercising && !stopState.arrived && (hand.walk || hand.squeeze)
-        ? 1
-        : 0;
+      handDriveOk && (hand.walk || hand.squeeze) ? 1 : 0;
     const handStrafe =
-      active &&
-      !exercising &&
-      !stopState.arrived &&
-      hand.tracking &&
-      Math.abs(hand.pan) > 0.2
-        ? hand.pan
-        : 0;
+      handDriveOk && hand.tracking && Math.abs(hand.pan) > 0.2 ? hand.pan : 0;
 
     const f = clamp(
       (forward ? 1 : 0) - (back ? 1 : 0) + handForward,
@@ -246,11 +243,10 @@ export default function Character({ active = true }) {
       t.y = GROUND_Y;
     }
 
-    // WASD or hand drive pauses the route and hands back manual control
-    // (also drops an in-progress auto-climb / walk-off).
-    const manualDrive =
-      forward || back || left || right || handForward > 0 || Math.abs(handStrafe) > 0.2;
-    if (active && manualDrive && !exercising) {
+    // Only WASD cancels the guided route — holding a fist after a drill
+    // must not drop the fox into free roam.
+    const keyboardDrive = forward || back || left || right;
+    if (active && keyboardDrive && !exercising) {
       if (routeIdx.current >= 0) manualOverride.current = true;
       if (climbing.current && climbing.current.targetY !== undefined) {
         rb.setBodyType(rapier.RigidBodyType.Dynamic, true);

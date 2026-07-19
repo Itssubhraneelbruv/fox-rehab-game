@@ -41,7 +41,7 @@ export default function App() {
     hint: 'Starting camera…',
     gestureLabel: '—',
     fist: 0,
-    lean: 0,
+    headPitch: 0,
     walk: false,
   });
 
@@ -83,7 +83,7 @@ export default function App() {
         hint: handState.hint,
         gestureLabel: handState.gestureLabel,
         fist: handState.fist,
-        lean: handState.lean,
+        headPitch: handState.headPitch,
         walk: handState.walk,
       });
     }, 80);
@@ -190,16 +190,16 @@ export default function App() {
             <i className="bar"><i style={{ width: `${Math.round(hud.fist * 100)}%` }} /></i>
           </label>
           <label>
-            Lean
+            Head · {hud.headPitch > 0.35 ? 'up' : hud.headPitch < -0.35 ? 'down' : 'center'}
             <span className="steer">
-              <i style={{ left: `${50 + hud.lean * 42}%` }} />
+              <i style={{ left: `${50 + hud.headPitch * 42}%` }} />
             </span>
           </label>
         </div>
         <p className="hand-hint">{hud.hint}</p>
         <ul className="hand-help">
-          <li><b>At stops</b> — finish the drill, then click 1 or 2</li>
-          <li><b>1</b> — next level step · <b>2</b> — next height step</li>
+          <li><b>At stops</b> — finish the drill (auto-advances)</li>
+          <li><b>Head</b> — nod up / down for balance stops</li>
           <li><b>WASD</b> — free roam · <b>C</b> freecam</li>
         </ul>
         {hud.walk && <div className="hand-badge">Walking</div>}

@@ -69,8 +69,8 @@ export default function Character({ active = true }) {
   const stuckTime = useRef(0); // how long auto-walk has made no progress
   const lastDist = useRef(Infinity); // last horizontal distance to the target
   const lastSqueezeCount = useRef(0);
-  const lastLeanHitCount = useRef(0);
-  const lastLeanSide = useRef(0);
+  const lastHeadHitCount = useRef(0);
+  const lastHeadSide = useRef(0);
 
   const { scene, animations } = useGLTF('/character/character.glb');
   const { actions, names } = useAnimations(animations, visual);
@@ -82,6 +82,7 @@ export default function Character({ active = true }) {
   useEffect(() => {
     beginStop(0);
     lastSqueezeCount.current = handState.squeezeCount;
+    lastHeadHitCount.current = handState.headHitCount;
   }, []);
 
   const dims = useMemo(() => {
@@ -123,9 +124,9 @@ export default function Character({ active = true }) {
     const stopIdx = Math.min(routeIdx.current + 1, STOP_EXERCISES.length - 1);
     beginStop(stopIdx);
     lastSqueezeCount.current = handState.squeezeCount;
-    // Restore lean prompt for lean drills.
+    lastHeadHitCount.current = handState.headHitCount;
     const ex = STOP_EXERCISES[stopIdx];
-    if (ex?.type === 'lean') stopState.prompt = 'Lean LEFT';
+    if (ex?.type === 'head') stopState.prompt = 'Nod UP';
   };
 
   // Try to advance the guided route with key "1" (level) or "2" (height).
@@ -181,32 +182,32 @@ export default function Character({ active = true }) {
     const exercising = stopState.arrived && !stopState.exerciseDone;
     const hand = handState;
 
-    // Poll fist squeezes / lean hits for the current stop drill.
+    // Poll fist squeezes / head nods for the current stop drill.
     if (exercising && active) {
       const ex = STOP_EXERCISES[stopState.stopIndex];
       if (ex?.type === 'fist') {
         if (hand.squeezeCount > lastSqueezeCount.current) {
-          const n = hand.squeezeCount - lastSqueezeCount.current;
+          // One rep per detected squeeze — never double-count a burst.
           lastSqueezeCount.current = hand.squeezeCount;
-          for (let i = 0; i < n; i += 1) markExerciseProgress();
-        }
-      } else if (ex?.type === 'lean' && hand.leanHitCount > lastLeanHitCount.current) {
-        lastLeanHitCount.current = hand.leanHitCount;
-        const side = hand.leanHit;
-        const want = stopState.leanPhase === 'left' ? -1 : 1;
-        if (side === want && side !== lastLeanSide.current) {
-          lastLeanSide.current = side;
           markExerciseProgress();
-          stopState.leanPhase = stopState.leanPhase === 'left' ? 'right' : 'left';
+        }
+      } else if (ex?.type === 'head' && hand.headHitCount > lastHeadHitCount.current) {
+        lastHeadHitCount.current = hand.headHitCount;
+        const side = hand.headHit;
+        const want = stopState.headPhase === 'up' ? 1 : -1;
+        if (side === want && side !== lastHeadSide.current) {
+          lastHeadSide.current = side;
+          markExerciseProgress();
+          stopState.headPhase = stopState.headPhase === 'up' ? 'down' : 'up';
           if (!stopState.exerciseDone) {
             stopState.prompt =
-              stopState.leanPhase === 'left' ? 'Lean LEFT' : 'Lean RIGHT';
+              stopState.headPhase === 'up' ? 'Nod UP' : 'Nod DOWN';
           }
         }
       }
     } else {
       lastSqueezeCount.current = hand.squeezeCount;
-      lastLeanHitCount.current = hand.leanHitCount;
+      lastHeadHitCount.current = hand.headHitCount;
     }
 
     const handForward =
@@ -218,8 +219,8 @@ export default function Character({ active = true }) {
       !exercising &&
       !stopState.arrived &&
       hand.tracking &&
-      Math.abs(hand.lean) > 0.2
-        ? hand.lean
+      Math.abs(hand.pan) > 0.2
+        ? hand.pan
         : 0;
 
     const f = clamp(
@@ -233,7 +234,7 @@ export default function Character({ active = true }) {
         (right || left ? 0 : handStrafe),
       -1,
       1,
-    ); // D / lean right = +1
+    ); // D / hand slide right = +1
     const t = rb.translation();
 
     // Floor clamp: a mesh-sized (tiny) collider can penetrate the floor slab, so

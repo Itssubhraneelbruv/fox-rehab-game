@@ -3,9 +3,8 @@
  *
  * Flow:
  *   1. Arrive / start at a stop
- *   2. Complete the hand exercise (MediaPipe fist / lean)
- *   3. Press or click the matching number (1 = level, 2 = height)
- *      to auto-walk / climb to the next stop
+ *   2. Complete the hand / head exercise (MediaPipe)
+ *   3. Auto-advance with the matching number (1 = level, 2 = height)
  *
  * Stop 0 = spawn on the floor (before first route press).
  * Stops 1..N correspond to arriving at ROUTE[i-1].
@@ -21,7 +20,7 @@ export const STOP_EXERCISES = [
     prompt: 'Open palm → closed fist × 3',
     // Next route step is LEVEL → key 1
     nextKey: '1',
-    nextHint: 'Press or click 1 to walk to the ramp',
+    nextHint: 'Heading to the ramp…',
   },
   {
     id: 'ramp-base',
@@ -32,18 +31,18 @@ export const STOP_EXERCISES = [
     prompt: 'Fist squeeze × 4',
     // Next is HEIGHT (up the ramp) → key 2
     nextKey: '2',
-    nextHint: 'Press or click 2 to go up the plank',
+    nextHint: 'Climbing the plank…',
   },
   {
     id: 'ramp-top',
     title: 'Top of the plank',
-    blurb: 'Lean side to side — balance on the high plank.',
-    type: 'lean',
-    reps: 4, // alternating L/R hits
-    prompt: 'Lean left, then right × 2 each',
+    blurb: 'Nod your head up and down — balance on the high plank.',
+    type: 'head',
+    reps: 4, // alternating up/down hits
+    prompt: 'Nod UP, then DOWN × 2 each',
     // Next is LEVEL across → key 1
     nextKey: '1',
-    nextHint: 'Press or click 1 to walk across',
+    nextHint: 'Walking across…',
   },
   {
     id: 'platform',
@@ -54,7 +53,7 @@ export const STOP_EXERCISES = [
     prompt: 'Fist squeeze × 5',
     // Next is HEIGHT climb → key 2
     nextKey: '2',
-    nextHint: 'Press or click 2 to climb the ladder',
+    nextHint: 'Climbing the ladder…',
   },
   {
     id: 'summit',
@@ -74,7 +73,7 @@ export const stopState = {
   arrived: true,
   exerciseDone: false,
   repsDone: 0,
-  leanPhase: 'left', // for lean exercises: expect left then right
+  headPhase: 'up', // for head exercises: expect up then down
   title: STOP_EXERCISES[0].title,
   blurb: STOP_EXERCISES[0].blurb,
   prompt: STOP_EXERCISES[0].prompt,
@@ -83,7 +82,7 @@ export const stopState = {
   nextHint: STOP_EXERCISES[0].nextHint,
   canAdvance: false,
   complete: false,
-  /** Set by HUD click or consumed by Character. */
+  /** Set automatically when exercise finishes, or by HUD click / key. */
   advanceRequest: null, // '1' | '2' | null
 };
 
@@ -97,7 +96,7 @@ export function syncStopUi(index) {
   stopState.nextKey = ex.nextKey;
   stopState.nextHint = ex.nextHint;
   stopState.repsDone = 0;
-  stopState.leanPhase = 'left';
+  stopState.headPhase = 'up';
   stopState.exerciseDone = false;
   stopState.canAdvance = false;
   stopState.complete = index >= STOP_EXERCISES.length - 1 && stopState.exerciseDone;
@@ -121,6 +120,11 @@ export function markExerciseProgress() {
   if (stopState.repsDone >= stopState.repsNeeded) {
     stopState.exerciseDone = true;
     stopState.canAdvance = ex.nextKey != null;
-    if (ex.nextKey == null) stopState.complete = true;
+    if (ex.nextKey != null) {
+      // Auto-press the route key — no waiting for the player.
+      stopState.advanceRequest = ex.nextKey;
+    } else {
+      stopState.complete = true;
+    }
   }
 }

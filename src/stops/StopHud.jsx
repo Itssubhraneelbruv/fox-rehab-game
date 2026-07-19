@@ -3,8 +3,8 @@ import { STOP_EXERCISES, stopState } from './exercises';
 import './StopHud.css';
 
 /**
- * Shows the current stop exercise and clickable 1 / 2 advance buttons
- * (same as the keyboard Digits used in the guided route video).
+ * Shows the current stop exercise. Advance (1 / 2) fires automatically
+ * when the drill finishes; buttons remain as a manual fallback.
  */
 export default function StopHud() {
   const [ui, setUi] = useState(() => snapshot());
@@ -49,7 +49,7 @@ export default function StopHud() {
       ) : ui.canAdvance ? (
         <p className="stop-next ok">{ui.nextHint}</p>
       ) : (
-        <p className="stop-next">Finish the exercise to unlock the next step.</p>
+        <p className="stop-next">Finish the exercise — next step starts automatically.</p>
       )}
 
       <div className="stop-keys">

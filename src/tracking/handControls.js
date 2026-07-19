@@ -1,34 +1,35 @@
 /**
- * MediaPipe Gesture Recognizer → character move intents.
+ * MediaPipe Gesture Recognizer + Face Landmarker → move intents.
  *
  * Drive:  open palm → closed fist (near center) = walk forward
  * Steer:  slide both hands left / right = strafe
- * Stop:   open palms near center
+ * Head:   nod up / down for stop exercises
  */
 
 import {
+  FaceLandmarker,
   FilesetResolver,
   GestureRecognizer,
 } from '@mediapipe/tasks-vision';
 
 const T = {
   /** MediaPipe min score to even return a gesture label. */
-  modelScoreThreshold: 0.25,
-  /**
-   * Closed_Fist at 90%+ is good enough — don't demand a perfect fist.
-   * Hysteresis: once locked, stay closed until score dips below keepClosedScore.
-   */
+  modelScoreThreshold: 0.28,
+  /** Closed_Fist must clear this to count as a squeeze. */
   closedScore: 0.9,
-  keepClosedScore: 0.75,
-  openScore: 0.35,
-  openHoldSec: 0.04,
-  closedHoldSec: 0.04,
-  squeezeCooldownSec: 0.16,
-  /** Wider — squeezes still count a bit off-center. */
-  driveCenterPan: 0.65,
-  maxPanVelForSqueeze: 3.5,
-  leanDeadzone: 0.18,
-  leanFull: 0.5,
+  /** Open palm must clear this before the next squeeze can arm. */
+  openScore: 0.55,
+  openHoldSec: 0.1,
+  closedHoldSec: 0.08,
+  /** Prevents double-counts from brief flicker. */
+  squeezeCooldownSec: 0.55,
+  driveCenterPan: 0.5,
+  maxPanVelForSqueeze: 2.2,
+  /** Head pitch: positive = up, negative = down. */
+  headDeadzone: 0.22,
+  headFull: 0.55,
+  headHitThreshold: 0.62,
+  headRecenter: 0.2,
   cameraWidth: 1280,
   cameraHeight: 720,
 };
@@ -47,14 +48,15 @@ export const handState = {
   squeezeCount: 0,
   /** Hold-to-walk while fists stay closed near center. */
   walk: false,
-  /** -1..1 continuous strafe / turn intent. */
-  lean: 0,
-  /** Last strong lean side hit: -1 | 0 | 1. */
-  leanHit: 0,
-  /** Increments whenever a strong lean hit is registered. */
-  leanHitCount: 0,
-  fist: 0,
+  /** -1..1 hand pan for strafe (left…right). */
   pan: 0,
+  /** -1..1 head pitch (down…up). */
+  headPitch: 0,
+  /** Last strong head nod: -1 down | 0 | 1 up. */
+  headHit: 0,
+  /** Increments whenever a strong head nod is registered. */
+  headHitCount: 0,
+  fist: 0,
   gestureLabel: '—',
   hint: 'Allow camera access to use hand exercises.',
 };
@@ -65,6 +67,7 @@ export class HandControls {
     this.previewCanvas = previewCanvas;
     this.labelEl = labelEl;
     this.recognizer = null;
+    this.faceLandmarker = null;
     this.stream = null;
     this.running = false;
     this.lastVideoTime = -1;
@@ -76,7 +79,9 @@ export class HandControls {
     this.prevMidX = 0.5;
     this.panVel = 0;
     this.smoothedPan = 0;
-    this.leanArmed = true;
+    this.headBaseline = null;
+    this.smoothedHead = 0;
+    this.headArmed = true;
     this._raf = 0;
   }
 
@@ -100,6 +105,16 @@ export class HandControls {
         categoryAllowlist: ['Closed_Fist', 'Open_Palm'],
         scoreThreshold: T.modelScoreThreshold,
       },
+    });
+
+    this.faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+      baseOptions: {
+        modelAssetPath:
+          'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+        delegate: 'GPU',
+      },
+      runningMode: 'VIDEO',
+      numFaces: 1,
     });
 
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -137,6 +152,7 @@ export class HandControls {
 
   sample(now, dt) {
     handState.squeeze = false;
+    handState.headHit = 0;
     this.squeezeCool = Math.max(0, this.squeezeCool - dt);
 
     if (!this.recognizer || this.video.readyState < 2) {
@@ -150,7 +166,21 @@ export class HandControls {
 
     const result = this.recognizer.recognizeForVideo(this.video, now);
     const hands = result.landmarks ?? [];
-    this.drawPreview(hands, result.gestures);
+    const faceResult = this.faceLandmarker?.detectForVideo(this.video, now);
+    const face = faceResult?.faceLandmarks?.[0] ?? null;
+    this.drawPreview(hands, result.gestures, face);
+
+    const headPitch = this.sampleHead(face, dt);
+    handState.headPitch = headPitch;
+
+    // Edge head nods for stop exercises (return near neutral to re-arm).
+    if (Math.abs(headPitch) < T.headRecenter) {
+      this.headArmed = true;
+    } else if (this.headArmed && Math.abs(headPitch) >= T.headHitThreshold) {
+      handState.headHit = headPitch > 0 ? 1 : -1;
+      handState.headHitCount += 1;
+      this.headArmed = false;
+    }
 
     if (hands.length === 0) {
       this.fistState = 'unknown';
@@ -158,9 +188,8 @@ export class HandControls {
       this.closedHold = 0;
       handState.tracking = false;
       handState.walk = false;
-      handState.lean = handState.lean * 0.85;
       handState.gestureLabel = 'none';
-      handState.hint = 'Show both hands clearly to the camera.';
+      handState.hint = headHint(headPitch) ?? 'Show both hands clearly to the camera.';
       return;
     }
 
@@ -178,10 +207,7 @@ export class HandControls {
     this.smoothedPan = this.smoothedPan * 0.45 + rawPan * 0.55;
     const pan = this.smoothedPan;
 
-    const { state: seen, score, label } = bestFist(
-      result.gestures,
-      this.fistState === 'closed',
-    );
+    const { state: seen, score, label } = bestFist(result.gestures);
     handState.fist = seen === 'closed' ? score : seen === 'open' ? 1 - score : 0.45;
     handState.pan = pan;
     handState.gestureLabel = label;
@@ -196,84 +222,93 @@ export class HandControls {
       if (this.openHold >= T.openHoldSec) this.fistState = 'open';
     } else if (seen === 'closed') {
       this.closedHold += dt;
-      // Lenient arming: no perfect open→closed cycle — 90%+ fist is enough.
-      const armed =
-        this.fistState === 'open' ||
-        this.fistState === 'unknown' ||
-        this.fistState === 'closed';
+      // Strict open → closed edge only (stops double-counting from flicker).
+      const armed = this.fistState === 'open';
       const nearCenter = Math.abs(pan) < T.driveCenterPan;
       const strongFist = score >= T.closedScore;
-      const holdingFist =
-        strongFist || (this.fistState === 'closed' && score >= T.keepClosedScore);
 
       if (
         armed &&
-        holdingFist &&
+        strongFist &&
         this.closedHold >= T.closedHoldSec &&
         this.squeezeCool <= 0 &&
         Math.abs(this.panVel) < T.maxPanVelForSqueeze &&
-        (nearCenter || this.fistState === 'open' || this.fistState === 'unknown')
+        nearCenter
       ) {
-        // Edge squeeze: only fire when newly closing (was not already closed).
-        if (this.fistState !== 'closed') {
-          squeeze = true;
-          this.squeezeCool = T.squeezeCooldownSec;
-        }
+        squeeze = true;
+        this.squeezeCool = T.squeezeCooldownSec;
         this.fistState = 'closed';
         this.openHold = 0;
-      } else if (holdingFist && this.closedHold >= T.closedHoldSec) {
+      } else if (strongFist && this.closedHold >= T.closedHoldSec) {
         this.fistState = 'closed';
         this.openHold = 0;
       }
 
-      // Hold fists to keep walking (also while leaning to strafe-walk).
-      walk = holdingFist && this.closedHold >= T.closedHoldSec;
+      walk = this.fistState === 'closed' && strongFist;
     } else {
-      // Soft decay — brief "unknown" frames shouldn't kill a fist streak.
-      this.openHold = Math.max(0, this.openHold - dt * 0.15);
-      this.closedHold = Math.max(0, this.closedHold - dt * 0.15);
+      // Harder decay — unknown frames drop open/closed holds quickly.
+      this.openHold = Math.max(0, this.openHold - dt * 0.8);
+      this.closedHold = Math.max(0, this.closedHold - dt * 0.8);
       if (this.closedHold <= 0 && this.fistState === 'closed') {
         this.fistState = 'unknown';
       }
-    }
-
-    // Continuous lean from hand position
-    let lean = 0;
-    const a = Math.abs(pan);
-    if (a > T.leanDeadzone) {
-      lean = Math.sign(pan) * clamp((a - T.leanDeadzone) / (T.leanFull - T.leanDeadzone));
+      if (this.openHold <= 0 && this.fistState === 'open') {
+        this.fistState = 'unknown';
+      }
     }
 
     handState.squeeze = squeeze;
     if (squeeze) handState.squeezeCount += 1;
     handState.walk = walk;
-    handState.lean = lean;
 
-    // Edge lean hits for stop exercises (return to center to re-arm).
-    handState.leanHit = 0;
-    if (Math.abs(lean) < 0.22) {
-      this.leanArmed = true;
-    } else if (this.leanArmed && Math.abs(lean) > 0.55) {
-      handState.leanHit = lean < 0 ? -1 : 1;
-      handState.leanHitCount += 1;
-      this.leanArmed = false;
-    }
-
-    if (walk && Math.abs(lean) > 0.35) {
-      handState.hint =
-        lean < 0 ? 'Walking left — keep fists closed.' : 'Walking right — keep fists closed.';
+    const hh = headHint(headPitch);
+    if (hh) {
+      handState.hint = hh;
     } else if (walk || squeeze) {
       handState.hint = 'Fist locked — walking forward.';
-    } else if (Math.abs(lean) > 0.35) {
-      handState.hint = 'Make fists to walk while leaning that way.';
+    } else if (Math.abs(pan) > 0.35) {
+      handState.hint = 'Slide hands to steer. Make fists to walk.';
     } else if (this.fistState === 'open') {
       handState.hint = 'Open palm ready — close fists near center to walk.';
     } else {
-      handState.hint = 'Open palms, then make fists to walk. Slide hands to steer.';
+      handState.hint = 'Open palms, then make fists to walk. Nod head up/down at stops.';
     }
   }
 
-  drawPreview(hands, gestures) {
+  sampleHead(face, dt) {
+    if (!face) {
+      this.smoothedHead *= 0.85;
+      return this.smoothedHead;
+    }
+
+    // Nose relative to brow→chin: looking up shrinks this, looking down grows it.
+    const nose = face[1];
+    const brow = face[10];
+    const chin = face[152];
+    const faceH = Math.max(0.05, chin.y - brow.y);
+    const noseRel = (nose.y - brow.y) / faceH;
+
+    if (this.headBaseline == null) {
+      this.headBaseline = noseRel;
+    } else if (Math.abs(noseRel - this.headBaseline) < 0.04) {
+      this.headBaseline = this.headBaseline * 0.98 + noseRel * 0.02;
+    }
+
+    // Invert so looking up → positive (smaller noseRel than baseline).
+    const raw = clamp((this.headBaseline - noseRel) / 0.12);
+    this.smoothedHead = this.smoothedHead * 0.55 + raw * 0.45;
+
+    let pitch = 0;
+    const a = Math.abs(this.smoothedHead);
+    if (a > T.headDeadzone) {
+      pitch =
+        Math.sign(this.smoothedHead) *
+        clamp((a - T.headDeadzone) / (T.headFull - T.headDeadzone));
+    }
+    return pitch;
+  }
+
+  drawPreview(hands, gestures, face) {
     const canvas = this.previewCanvas;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -291,6 +326,16 @@ export class HandControls {
     ctx.lineTo(base, canvas.height);
     ctx.stroke();
 
+    if (face) {
+      ctx.fillStyle = '#e8c27a';
+      for (const idx of [1, 10, 152]) {
+        const p = face[idx];
+        ctx.beginPath();
+        ctx.arc(p.x * canvas.width, p.y * canvas.height, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     for (let i = 0; i < hands.length; i += 1) {
       const g = gestures[i]?.[0];
       const closed = g?.categoryName === 'Closed_Fist';
@@ -306,7 +351,13 @@ export class HandControls {
   }
 }
 
-function bestFist(gestures, alreadyClosed = false) {
+function headHint(pitch) {
+  if (pitch > 0.45) return 'Head up — nod down to alternate.';
+  if (pitch < -0.45) return 'Head down — nod up to alternate.';
+  return null;
+}
+
+function bestFist(gestures) {
   let bestClosed = 0;
   let bestOpen = 0;
   let closedLabel = '—';
@@ -324,8 +375,7 @@ function bestFist(gestures, alreadyClosed = false) {
     }
   }
 
-  const closedFloor = alreadyClosed ? T.keepClosedScore : T.closedScore;
-  if (bestClosed >= closedFloor && bestClosed >= bestOpen) {
+  if (bestClosed >= T.closedScore && bestClosed >= bestOpen) {
     return { state: 'closed', score: bestClosed, label: closedLabel };
   }
   if (bestOpen >= T.openScore && bestOpen > bestClosed) {

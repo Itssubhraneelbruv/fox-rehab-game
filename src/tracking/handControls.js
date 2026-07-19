@@ -66,6 +66,10 @@ export const handState = {
   snipCount: 0, // monotonic snip counter
   /** Current hand direction (corrected L/R): 'left' | 'right' | 'none'. */
   handDir: 'none',
+  /** Normalized hand cursor (0..1, mirrored to screen) for reach games. */
+  handX: 0.5,
+  handY: 0.5,
+  handDetected: false,
   /** True while Open_Palm is held (for hold drills). */
   openHeld: false,
   /** Edge: newly opened palm. */
@@ -118,6 +122,8 @@ export class HandControls {
     this.swipeCool = 0;
     this.pinchArmed = true;
     this.pinchCool = 0;
+    this.smoothHandX = 0.5;
+    this.smoothHandY = 0.5;
     this._raf = 0;
   }
 
@@ -254,6 +260,7 @@ export class HandControls {
       handState.fistClosed = false;
       handState.pinch = 0;
       handState.handDir = 'none';
+      handState.handDetected = false;
       // faceDir is face-based — keep it even when no hands are visible.
       handState.gestureLabel = 'none';
       handState.hint = headHint(headPitch) ?? 'Show both hands clearly to the camera.';
@@ -315,6 +322,22 @@ export class HandControls {
         handState.snipCount += 1;
         this.pinchArmed = false;
         this.pinchCool = T.pinchCooldownSec;
+      }
+    }
+
+    // Normalized hand cursor for reach games (index-finger tip, mirrored to
+    // screen). Smoothed to tame tremors.
+    {
+      const h0 = hands[0];
+      const tip = h0[8] || h0[0];
+      if (tip) {
+        const rx = clamp(1 - tip.x, 0, 1);
+        const ry = clamp(tip.y, 0, 1);
+        this.smoothHandX = this.smoothHandX * 0.6 + rx * 0.4;
+        this.smoothHandY = this.smoothHandY * 0.6 + ry * 0.4;
+        handState.handX = this.smoothHandX;
+        handState.handY = this.smoothHandY;
+        handState.handDetected = true;
       }
     }
 

@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local fallback copy + archive (not part of the deployed app)
+Rehab/
+Rehab.zip
+
+# Vercel
+.vercel

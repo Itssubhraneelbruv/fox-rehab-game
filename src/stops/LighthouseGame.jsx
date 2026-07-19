@@ -11,7 +11,7 @@ import './LighthouseGame.css';
  * Very forgiving: minor shaking is tolerated (hold decays slowly).
  */
 
-const MAX_SHIPS = 20;
+const MAX_SHIPS = 7;
 const MAX_MISSES = 7;
 const HOLD_NEEDED = 1.0; // seconds to lock on
 const WRONG_NEEDED = 1.4; // seconds facing a wrong cardinal = a miss

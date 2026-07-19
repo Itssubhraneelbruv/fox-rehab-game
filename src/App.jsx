@@ -187,7 +187,7 @@ export default function App() {
         </Canvas>
       </KeyboardControls>
 
-      <WorldTuner value={transform} onChange={setTransform} />
+      {freeCam && <WorldTuner value={transform} onChange={setTransform} />}
 
       <video ref={videoRef} className="hand-webcam" playsInline muted />
 
@@ -204,7 +204,7 @@ export default function App() {
       <aside
         className="hand-hud"
         aria-label="Hand exercise controls"
-        style={{ opacity: phase === 'intro' ? 0.35 : 1 }}
+        style={{ opacity: phase === 'intro' ? 0.35 : 1, zIndex: freeCam ? 5 : 20 }}
       >
         <header>
           <strong>Hand drive</strong>

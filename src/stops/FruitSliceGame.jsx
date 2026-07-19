@@ -16,7 +16,7 @@ import './FruitSliceGame.css';
  *   onExit(reason)            — 'continue' | 'menu'
  */
 
-const MAX_FRUITS = 20;
+const MAX_FRUITS = 7;
 const MAX_MISSES = 7;
 const FRUITS = ['🍉', '🍊', '🍎', '🍇', '🍑', '🥝', '🍓', '🍍'];
 const HALF_BG = {

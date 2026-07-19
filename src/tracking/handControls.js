@@ -14,19 +14,20 @@ import {
 
 const T = {
   /** MediaPipe min score to even return a gesture label. */
-  modelScoreThreshold: 0.25,
-  /** Closed_Fist at 90%+ — as requested; do not lower this. */
+  modelScoreThreshold: 0.22,
+  /** Closed_Fist at 90%+ — keep this; loosen everything else around it. */
   closedScore: 0.9,
   /** Stay walking if confidence dips briefly after a 90% lock. */
-  keepClosedScore: 0.8,
-  /** Open palm to re-arm the next squeeze. */
-  openScore: 0.4,
-  openHoldSec: 0.05,
-  closedHoldSec: 0.05,
+  keepClosedScore: 0.75,
+  /** Open palm (easy) — preferred re-arm, not required. */
+  openScore: 0.32,
+  openHoldSec: 0.03,
+  closedHoldSec: 0.03,
   /** Blocks flicker double-counts; Character also counts only +1. */
-  squeezeCooldownSec: 0.4,
-  driveCenterPan: 0.7,
-  maxPanVelForSqueeze: 3.2,
+  squeezeCooldownSec: 0.3,
+  /** Almost no center gate — off-center 90% fists still count. */
+  driveCenterPan: 0.95,
+  maxPanVelForSqueeze: 5,
   /** Head pitch: positive = up, negative = down. */
   headDeadzone: 0.22,
   headFull: 0.55,
@@ -227,20 +228,20 @@ export class HandControls {
       if (this.openHold >= T.openHoldSec) this.fistState = 'open';
     } else if (seen === 'closed') {
       this.closedHold += dt;
-      // Open → closed edge only (cooldown + Character +1 stop double counts).
-      const armed = this.fistState === 'open';
-      const nearCenter = Math.abs(pan) < T.driveCenterPan;
       const strongFist = score >= T.closedScore;
       const holdingFist =
         strongFist || (this.fistState === 'closed' && score >= T.keepClosedScore);
+      // Lenient: any newly closed 90%+ fist counts (open preferred, not required).
+      // Cooldown + Character +1 prevent double-counting while held.
+      const newlyClosing = this.fistState !== 'closed';
 
       if (
-        armed &&
+        newlyClosing &&
         strongFist &&
         this.closedHold >= T.closedHoldSec &&
         this.squeezeCool <= 0 &&
         Math.abs(this.panVel) < T.maxPanVelForSqueeze &&
-        nearCenter
+        Math.abs(pan) < T.driveCenterPan
       ) {
         squeeze = true;
         this.squeezeCool = T.squeezeCooldownSec;
@@ -251,11 +252,12 @@ export class HandControls {
         this.openHold = 0;
       }
 
-      walk = holdingFist && this.fistState === 'closed';
+      // Walk on a held 90%+ fist — no open-palm cycle needed.
+      walk = holdingFist && this.closedHold >= T.closedHoldSec;
     } else {
-      // Soft decay — brief unknown frames shouldn't drop an armed open palm.
-      this.openHold = Math.max(0, this.openHold - dt * 0.25);
-      this.closedHold = Math.max(0, this.closedHold - dt * 0.35);
+      // Soft decay — brief unknown frames shouldn't drop open/closed streaks.
+      this.openHold = Math.max(0, this.openHold - dt * 0.12);
+      this.closedHold = Math.max(0, this.closedHold - dt * 0.2);
       if (this.closedHold <= 0 && this.fistState === 'closed') {
         this.fistState = 'unknown';
       }
@@ -273,9 +275,9 @@ export class HandControls {
     } else if (Math.abs(pan) > 0.35) {
       handState.hint = 'Slide hands to steer. Make fists to walk.';
     } else if (this.fistState === 'open') {
-      handState.hint = 'Open palm ready — close fists near center to walk.';
+      handState.hint = 'Open palm ready — make a fist (90%+) to walk.';
     } else {
-      handState.hint = 'Open palms, then make fists to walk. Nod head up/down at stops.';
+      handState.hint = 'Make a fist (90%+) to walk. Nod head up/down at stops.';
     }
   }
 

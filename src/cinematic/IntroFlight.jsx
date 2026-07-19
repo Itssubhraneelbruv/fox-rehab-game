@@ -3,7 +3,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CHARACTER, ROUTE } from '../config';
 import { gameFlow, startPlaying, triggerStopDemo } from '../flow/gameFlow';
-import { APPLE_POS } from './AppleMarker';
+/** Matches the placed apple.glb in config PROPS. */
+const APPLE_POS = [-0.1, 2.32, 5.9];
 
 const _pos = new THREE.Vector3();
 const _look = new THREE.Vector3();

@@ -11,7 +11,6 @@ import FlyCam from './dev/FlyCam';
 import Probe from './dev/Probe';
 import PropPlacer from './dev/PropPlacer';
 import PropReadout from './dev/PropReadout';
-import AppleMarker from './cinematic/AppleMarker';
 import IntroFlight from './cinematic/IntroFlight';
 import IntroBanner from './cinematic/IntroBanner';
 import { WORLD_TRANSFORM, GROUND_Y } from './config';

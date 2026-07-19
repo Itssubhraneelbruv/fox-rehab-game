@@ -5,6 +5,7 @@ import { RigidBody, CapsuleCollider, useRapier } from '@react-three/rapier';
 import * as THREE from 'three';
 import { CHARACTER, GROUND_Y, CAM_BOUNDS, PROPS, ROUTE } from '../config';
 import { handState } from '../tracking/handControls';
+import { gameFlow, triggerVictory } from '../flow/gameFlow';
 import {
   STOP_EXERCISES,
   altPrompt,
@@ -225,7 +226,10 @@ export default function Character({ active = true }) {
           stopState.exerciseDone = true;
           stopState.canAdvance = ex.nextKey != null;
           if (ex.nextKey != null) stopState.advanceRequest = ex.nextKey;
-          else stopState.complete = true;
+          else {
+            stopState.complete = true;
+            triggerVictory();
+          }
         }
       } else if (type === 'head' && hand.headHitCount > lastHeadHitCount.current) {
         lastHeadHitCount.current = hand.headHitCount;
@@ -508,11 +512,19 @@ export default function Character({ active = true }) {
       playClip(names[CHARACTER.idleIndex]); // freecam: idle
     }
 
+    // Victory: hop clip + spin in place.
+    const celebrating = gameFlow.phase === 'victory' || stopState.complete;
+    if (celebrating) {
+      playClip(names[CHARACTER.climbIndex] ?? names[CHARACTER.idleIndex]);
+      heading.current += dt * 1.8;
+    }
+
     if (facing.current) facing.current.rotation.y = heading.current + CHARACTER.modelYawOffset;
 
     // Chase camera: 45° up-and-behind the heading, looking down at the head,
     // with collision (pull in past walls/props/platforms so it never clips).
-    if (active) {
+    // Skipped during the opening fly-through (IntroFlight owns the camera).
+    if (active && gameFlow.phase !== 'intro') {
       const hx = Math.sin(heading.current);
       const hz = Math.cos(heading.current);
       const lookY = t.y + CHARACTER.camLookHeight;

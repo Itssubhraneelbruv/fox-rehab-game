@@ -10,10 +10,12 @@
  *   wave    — slide hands left / right (alternating)
  *   hold    — hold open palms for holdSec seconds
  *
- * Flow: arrive → complete drill → auto-advance with nextKey (1 level / 2 height).
+ * Flow: arrive → demo motion → complete drill → auto-advance (1 level / 2 height).
  *
  * Stop 0 = spawn. Stops 1..N = arriving at ROUTE[i-1].
  */
+
+import { triggerStopDemo, triggerVictory } from '../flow/gameFlow';
 
 export const STOP_EXERCISES = [
   {
@@ -183,6 +185,9 @@ export function beginStop(index) {
   if (index >= STOP_EXERCISES.length - 1) {
     stopState.nextKey = null;
   }
+  // Spawn demo is kicked by IntroFlight when gameplay starts; later stops
+  // show their motion demo as soon as the fox arrives.
+  if (index > 0) triggerStopDemo(index);
 }
 
 export function markExerciseProgress() {
@@ -197,6 +202,7 @@ export function markExerciseProgress() {
       stopState.advanceRequest = ex.nextKey;
     } else {
       stopState.complete = true;
+      triggerVictory();
     }
   }
 }

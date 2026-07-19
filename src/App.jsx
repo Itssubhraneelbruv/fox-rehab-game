@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, Suspense, useRef } from 'react';
 import { Canvas } from '@react-three/fiber';
-import { OrbitControls, Box, KeyboardControls } from '@react-three/drei';
+import { OrbitControls, KeyboardControls } from '@react-three/drei';
 import { Physics } from '@react-three/rapier';
 import World from './scene/World';
 import Character from './scene/Character';
@@ -11,27 +11,21 @@ import FlyCam from './dev/FlyCam';
 import Probe from './dev/Probe';
 import PropPlacer from './dev/PropPlacer';
 import PropReadout from './dev/PropReadout';
+import AppleMarker from './cinematic/AppleMarker';
+import IntroFlight from './cinematic/IntroFlight';
+import IntroBanner from './cinematic/IntroBanner';
 import { WORLD_TRANSFORM, GROUND_Y } from './config';
 import { HandControls, handState } from './tracking/handControls';
+import { gameFlow } from './flow/gameFlow';
 import StopHud from './stops/StopHud';
+import ExerciseDemo from './stops/ExerciseDemo';
+import VictoryScreen from './stops/VictoryScreen';
 import './handHud.css';
 
 // Show collider wireframes (floor/walls). Set false for the clean look.
 const DEBUG = false;
 const DEG = Math.PI / 180;
 const PROP_URLS = ['/models/rope.glb', '/models/apple.glb','/models/plank.glb', '/models/books.glb'];
-
-// Each route step is gated by a gesture: a same-level step = clench the hand
-// (key 1), a height-change step = nod the head (key 2). REQUIRED presses per step.
-const REQUIRED = 10;
-function stepType(i) {
-  const prevY = i > 0 ? ROUTE[i - 1].pos[1] : GROUND_Y;
-  return Math.abs(ROUTE[i].pos[1] - prevY) >= 0.15 ? 'height' : 'level';
-}
-const GESTURES = {
-  level: { key: 'Digit1', video: '/media/hand.webm', text: 'Please, clench your hand 10 times' },
-  height: { key: 'Digit2', video: '/media/head.webm', text: 'Please nod your head up and down' },
-};
 
 const KEYMAP = [
   { name: 'forward', keys: ['ArrowUp', 'KeyW'] },
@@ -49,6 +43,7 @@ export default function App() {
   const [transform, setTransform] = useState(WORLD_TRANSFORM);
   // Play mode by default; press C for freecam + placing props.
   const [freeCam, setFreeCam] = useState(false);
+  const [phase, setPhase] = useState(gameFlow.phase);
   const [hud, setHud] = useState({
     hint: 'Starting camera…',
     gestureLabel: '—',
@@ -75,6 +70,8 @@ export default function App() {
   }, []);
   const dropToFloor = () => setPropPos((p) => [p[0], p[1] - (propBaseY - GROUND_Y), p[2]]);
 
+  const playing = phase === 'playing' && !freeCam;
+
   // Start MediaPipe hand / fist tracking.
   useEffect(() => {
     const video = videoRef.current;
@@ -98,6 +95,7 @@ export default function App() {
         headPitch: handState.headPitch,
         walk: handState.walk,
       });
+      setPhase(gameFlow.phase);
     }, 80);
 
     return () => {
@@ -147,7 +145,7 @@ export default function App() {
   return (
     <>
       <KeyboardControls map={KEYMAP}>
-        <Canvas gl={{ antialias: false }} camera={{ position: [0, 3, 8], fov: 60 }}>
+        <Canvas gl={{ antialias: false }} camera={{ position: [0.9, 2.9, 7.2], fov: 50 }}>
           <ambientLight intensity={0.8} />
           <directionalLight position={[5, 10, 5]} intensity={1} />
 
@@ -157,16 +155,14 @@ export default function App() {
             <Boundaries />
             <Suspense fallback={null}>
               <Props />
+              <AppleMarker />
             </Suspense>
             <Suspense fallback={null}>
-              <Character active={!freeCam} />
+              <Character active={playing || phase === 'victory'} />
             </Suspense>
           </Physics>
 
-          <Box args={[0.5, 1.7, 0.5]} position={[0, 0.85, 0]}>
-            <meshBasicMaterial color="red" wireframe />
-          </Box>
-          <axesHelper args={[5]} />
+          {!freeCam && <IntroFlight enabled={phase === 'intro'} />}
 
           {freeCam && (
             <>
@@ -190,7 +186,16 @@ export default function App() {
       <WorldTuner value={transform} onChange={setTransform} />
 
       <video ref={videoRef} className="hand-webcam" playsInline muted />
-      <aside className="hand-hud" aria-label="Hand exercise controls">
+
+      <IntroBanner visible={!freeCam} />
+      <ExerciseDemo visible={!freeCam && (phase === 'playing' || phase === 'victory')} />
+      <VictoryScreen visible={!freeCam} />
+
+      <aside
+        className="hand-hud"
+        aria-label="Hand exercise controls"
+        style={{ opacity: phase === 'intro' ? 0.35 : 1 }}
+      >
         <header>
           <strong>Hand drive</strong>
           <span ref={labelRef}>Camera off</span>
@@ -208,16 +213,18 @@ export default function App() {
             </span>
           </label>
         </div>
-        <p className="hand-hint">{hud.hint}</p>
+        <p className="hand-hint">
+          {phase === 'intro' ? 'Watch the path from the apple…' : hud.hint}
+        </p>
         <ul className="hand-help">
-          <li><b>At stops</b> — mixed drills (auto-advance)</li>
+          <li><b>At stops</b> — watch the demo, then copy the drill</li>
           <li><b>Drills</b> — fist · open · wave · nod · thumb · victory · hold</li>
           <li><b>WASD</b> — free roam · <b>C</b> freecam</li>
         </ul>
-        {hud.walk && <div className="hand-badge">Walking</div>}
+        {hud.walk && phase === 'playing' && <div className="hand-badge">Walking</div>}
       </aside>
 
-      {!freeCam && <StopHud />}
+      {!freeCam && phase !== 'intro' && <StopHud />}
 
       {freeCam && (
         <PropReadout
@@ -242,4 +249,3 @@ export default function App() {
     </>
   );
 }
-

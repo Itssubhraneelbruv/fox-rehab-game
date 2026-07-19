@@ -1,0 +1,211 @@
+.snp {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: radial-gradient(ellipse at 50% 20%, rgba(120, 190, 150, 0.5), rgba(12, 30, 24, 0.82));
+  animation: snp-fade 0.4s ease both;
+  pointer-events: auto;
+  font-family: "Manrope", system-ui, sans-serif;
+}
+
+.snp-card {
+  width: min(600px, 95vw);
+  padding: 1.1rem 1.1rem 1.25rem;
+  border-radius: 1.5rem;
+  background: linear-gradient(170deg, #f2fbf4 0%, #e4f5ec 100%);
+  box-shadow: 0 30px 70px rgba(10, 40, 30, 0.4);
+  color: #12402f;
+}
+.snp-card.shake { animation: snp-shake 0.3s ease; }
+
+.snp-top { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.5rem; margin-bottom: 0.6rem; }
+.snp-stat {
+  display: flex; flex-direction: column; align-items: center;
+  padding: 0.5rem 0.3rem; border-radius: 0.85rem; background: #fff;
+  box-shadow: 0 6px 16px rgba(20, 64, 47, 0.1);
+}
+.snp-stat.accent { background: linear-gradient(160deg, #3ac47f, #1f9d6b); color: #fff; }
+.snp-stat.danger .snp-stat-val { color: #e2483d; }
+.snp-stat.flash { animation: snp-flash 0.4s ease; }
+.snp-stat-val { font-size: 1.15rem; font-weight: 700; line-height: 1; }
+.snp-stat-label { margin-top: 0.2rem; font-size: 0.6rem; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.65; }
+
+.snp-progress { margin-bottom: 0.6rem; }
+.snp-progress-bar { height: 8px; border-radius: 999px; background: #cfe9db; overflow: hidden; }
+.snp-progress-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #3ac47f, #2f9bd8); transition: width 0.3s ease; }
+
+.snp-arena {
+  position: relative;
+  height: min(56vh, 460px);
+  border-radius: 1.2rem;
+  overflow: hidden;
+  background: linear-gradient(180deg, #bfe8ff 0%, #d9f2e4 55%, #cdeccd 100%);
+  box-shadow: inset 0 6px 24px rgba(20, 60, 45, 0.15);
+  transition: box-shadow 0.2s ease;
+}
+.snp-arena.is-wrong { box-shadow: inset 0 0 0 4px rgba(226, 72, 61, 0.4); }
+
+/* Forest backdrop */
+.snp-sun {
+  position: absolute; top: 8%; left: 12%; width: 60px; height: 60px; border-radius: 50%;
+  background: radial-gradient(circle, #fff4c2, #ffe07a 60%, transparent 72%);
+  filter: blur(1px);
+}
+.snp-tree {
+  position: absolute; bottom: 0; width: 90px; height: 130px;
+  background: radial-gradient(circle at 50% 30%, #5bb073, #2f7d4c 70%);
+  border-radius: 50% 50% 44% 44%;
+  opacity: 0.85; transform-origin: 50% 100%;
+  animation: snp-sway 5s ease-in-out infinite;
+}
+.snp-tree--1 { left: -20px; }
+.snp-tree--2 { right: -18px; height: 150px; animation-delay: -2s; }
+.snp-tree--3 { left: 42%; height: 100px; opacity: 0.6; animation-delay: -3.5s; }
+.snp-leaf {
+  position: absolute; width: 12px; height: 8px; border-radius: 60% 0 60% 0;
+  background: #7cc48b; top: -10px; animation: snp-fall 9s linear infinite;
+}
+.snp-leaf--1 { left: 24%; animation-delay: -1s; }
+.snp-leaf--2 { left: 58%; animation-delay: -4s; background: #f0b45a; }
+.snp-leaf--3 { left: 78%; animation-delay: -6.5s; }
+
+/* Direction arrow */
+.snp-arrow {
+  position: absolute; top: 6%; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; z-index: 4;
+  animation: snp-arrow-in 0.4s ease;
+}
+.snp-arrow span {
+  font-size: 2.8rem; font-weight: 800; color: #12402f;
+  text-shadow: 0 4px 10px rgba(0,0,0,0.15);
+  animation: snp-bob 1s ease-in-out infinite;
+}
+.snp-arrow--left span { animation-name: snp-left; }
+.snp-arrow--right span { animation-name: snp-right; }
+.snp-arrow em {
+  font-style: normal; font-weight: 700; font-size: 0.82rem;
+  background: rgba(255,255,255,0.75); padding: 0.15rem 0.6rem; border-radius: 999px; color: #1f6d4a;
+}
+
+/* Cage */
+.snp-cage { position: absolute; z-index: 3; width: 78px; }
+.snp-cage-rope {
+  position: absolute; left: 50%; top: -40px; width: 3px; height: 40px;
+  margin-left: -1.5px; background: #8a6b45;
+}
+.snp-cage-body {
+  position: relative; width: 78px; height: 78px; border-radius: 12px 12px 16px 16px;
+  background: linear-gradient(160deg, #b98a52, #8a6237);
+  box-shadow: inset 0 0 0 3px rgba(255,255,255,0.15), 0 8px 16px rgba(0,0,0,0.2);
+  display: grid; place-items: center; overflow: hidden;
+}
+.snp-cage-bars {
+  position: absolute; inset: 8px 6px;
+  background: repeating-linear-gradient(90deg, rgba(60,40,20,0.55) 0 2px, transparent 2px 12px);
+  border-radius: 8px; pointer-events: none;
+}
+.snp-cage-bird { font-size: 40px; animation: snp-bird-idle 1.6s ease-in-out infinite; }
+.snp-cage-lock {
+  position: absolute; bottom: -4px; left: 50%; width: 12px; height: 12px; margin-left: -6px;
+  border-radius: 3px; background: #e8c27a; box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+}
+.snp-cage-tag {
+  position: absolute; top: -26px; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  font-size: 0.72rem; font-weight: 700; padding: 0.12rem 0.5rem; border-radius: 999px; color: #fff;
+}
+.snp-cage-tag--left { background: rgba(47,155,216,0.9); }
+.snp-cage-tag--right { background: rgba(58,196,127,0.92); }
+.snp-cage-hint {
+  position: absolute; top: -28px; left: 50%; transform: translateX(-50%);
+  font-size: 1.5rem; color: #e2483d; font-weight: 800; animation: snp-flash 0.5s ease;
+}
+
+.snp-cage--freed .snp-cage-body { animation: snp-break 0.5s ease forwards; }
+.snp-cage--freed .snp-cage-lock { animation: snp-lock 0.35s ease forwards; }
+.snp-cage--wrong { animation: snp-cage-shake 0.4s ease; }
+.snp-cage--gone { animation: snp-float-away 0.6s ease forwards; }
+
+.snp-flybird {
+  position: absolute; font-size: 32px; z-index: 5;
+  animation: snp-fly 1.5s ease-out forwards;
+}
+.snp-feather {
+  position: absolute; width: 10px; height: 14px; margin: -7px 0 0 -5px;
+  border-radius: 60% 0 60% 0; animation: snp-feather 1s ease-out forwards;
+}
+.snp-spark {
+  position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%;
+  background: #fff2b0; box-shadow: 0 0 8px #ffe07a; animation: snp-spark 0.6s ease-out forwards;
+}
+.snp-floater {
+  position: absolute; font-weight: 800; font-size: 1.5rem; color: #2fbf71;
+  text-shadow: 0 2px 6px rgba(255,255,255,0.6); animation: snp-float 0.8s ease-out forwards;
+}
+.snp-wrong {
+  position: absolute; top: 44%; left: 50%; transform: translateX(-50%);
+  font-size: 1.2rem; font-weight: 800; color: #e2483d;
+  background: rgba(255,255,255,0.85); padding: 0.3rem 0.9rem; border-radius: 999px;
+  animation: snp-flash 0.5s ease; z-index: 6;
+}
+.snp-countdown { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(10,40,30,0.25); z-index: 7; }
+.snp-countdown span {
+  font-size: clamp(3rem, 12vw, 6rem); font-weight: 800; color: #fff;
+  text-shadow: 0 8px 24px rgba(0,0,0,0.3); animation: snp-count 0.75s ease;
+}
+
+.snp-btn {
+  padding: 0.75rem 1rem; border: none; border-radius: 0.9rem; font-family: inherit;
+  font-size: 0.95rem; font-weight: 700; cursor: pointer; background: #d3eadd; color: #12402f;
+  transition: transform 0.15s ease;
+}
+.snp-btn:hover { transform: translateY(-1px); }
+.snp-btn--primary { background: linear-gradient(160deg, #3ac47f, #1f9d6b); color: #fff; box-shadow: 0 10px 22px rgba(31,157,107,0.35); }
+
+.snp-dash { text-align: center; animation: snp-rise 0.5s cubic-bezier(0.22,1,0.36,1) both; }
+.snp-dash-kicker { font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: #1f9d6b; }
+.snp-rating { font-size: 1.5rem; font-weight: 800; margin: 0.35rem 0 0.9rem; }
+.snp-dash-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.55rem; margin-bottom: 1rem; }
+.snp-cell { padding: 0.65rem 0.35rem; border-radius: 0.9rem; background: #fff; box-shadow: 0 6px 16px rgba(20,64,47,0.1); }
+.snp-cell.good { background: linear-gradient(160deg, #e0f6ea, #cdeedd); }
+.snp-cell-val { display: block; font-size: 1.3rem; font-weight: 700; }
+.snp-cell-label { display: block; margin-top: 0.15rem; font-size: 0.62rem; letter-spacing: 0.05em; text-transform: uppercase; color: #4f8a6f; }
+.snp-dash-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+
+@keyframes snp-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes snp-flash { 0% { transform: scale(1); } 40% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes snp-shake { 0%,100% { transform: translate(0,0); } 25% { transform: translate(-5px,1px); } 50% { transform: translate(5px,-1px); } 75% { transform: translate(-3px,1px); } }
+@keyframes snp-cage-shake { 0%,100% { transform: translate(-50%,-50%) rotate(0); } 25% { transform: translate(-54%,-50%) rotate(-4deg); } 75% { transform: translate(-46%,-50%) rotate(4deg); } }
+@keyframes snp-sway { 0%,100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+@keyframes snp-fall { 0% { transform: translateY(0) rotate(0); opacity: 0; } 10% { opacity: 1; } 100% { transform: translateY(460px) rotate(320deg); opacity: 0; } }
+@keyframes snp-arrow-in { from { opacity: 0; transform: translateX(-50%) scale(0.6);} to { opacity:1; transform: translateX(-50%) scale(1);} }
+@keyframes snp-left { 0%,100% { transform: translateX(0);} 50% { transform: translateX(-12px);} }
+@keyframes snp-right { 0%,100% { transform: translateX(0);} 50% { transform: translateX(12px);} }
+@keyframes snp-bob { 0%,100% { transform: translateY(0);} 50% { transform: translateY(-6px);} }
+@keyframes snp-bird-idle { 0%,100% { transform: translateY(0);} 50% { transform: translateY(-3px);} }
+@keyframes snp-break {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.08) rotate(-3deg); }
+  100% { transform: scale(0.6) rotate(8deg); opacity: 0; }
+}
+@keyframes snp-lock { to { transform: translateX(14px) rotate(60deg); opacity: 0; } }
+@keyframes snp-float-away { to { transform: translate(-50%, -140%) rotate(-6deg); opacity: 0; } }
+@keyframes snp-fly {
+  0% { transform: translate(0,0) rotate(0); opacity: 1; }
+  100% { transform: translate(calc(var(--dir) * 160px), -120px) rotate(calc(var(--dir) * 20deg)); opacity: 0; }
+}
+@keyframes snp-feather {
+  0% { transform: translate(0,0) rotate(var(--rot)); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(calc(var(--rot) + 180deg)); opacity: 0; }
+}
+@keyframes snp-spark { 0% { transform: translate(0,0) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; } }
+@keyframes snp-float { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-50px); opacity: 0; } }
+@keyframes snp-count { 0% { transform: scale(0.4); opacity: 0; } 40% { transform: scale(1.1); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes snp-rise { from { opacity: 0; transform: translateY(22px);} to { opacity: 1; transform: translateY(0);} }
+
+@media (max-width: 560px) {
+  .snp-top { grid-template-columns: repeat(3, 1fr); }
+  .snp-arena { height: 50vh; }
+}

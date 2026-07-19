@@ -39,6 +39,10 @@ const T = {
   swipeTrigger: 0.4, // smoothed sideways speed to fire a swipe
   swipeArmBelow: 0.22, // hand slower than this re-arms the next swipe
   swipeCooldownSec: 0.45, // ignore the return stroke right after a swipe
+  /** Forgiving pinch/snip detection (thumb–index) for the Snipper game. */
+  pinchClose: 0.5, // normalized thumb–index distance to count as a snip
+  pinchOpen: 0.72, // must open past this to re-arm the next snip
+  pinchCooldownSec: 0.4,
   cameraWidth: 1280,
   cameraHeight: 720,
 };
@@ -56,6 +60,12 @@ export const handState = {
   walk: false,
   /** True while a strong fist is held (boolean input for the catch game). */
   fistClosed: false,
+  /** Pinch/snip signals (thumb–index) for the Snipper game. */
+  pinch: 0, // 0 open … 1 fully pinched
+  snip: false, // one-frame edge on a fresh snip
+  snipCount: 0, // monotonic snip counter
+  /** Current hand direction (corrected L/R): 'left' | 'right' | 'none'. */
+  handDir: 'none',
   /** True while Open_Palm is held (for hold drills). */
   openHeld: false,
   /** Edge: newly opened palm. */
@@ -101,6 +111,8 @@ export class HandControls {
     this.headArmed = true;
     this.panArmed = true;
     this.swipeCool = 0;
+    this.pinchArmed = true;
+    this.pinchCool = 0;
     this._raf = 0;
   }
 
@@ -179,9 +191,11 @@ export class HandControls {
     handState.squeeze = false;
     handState.headHit = 0;
     handState.panHit = 0;
+    handState.snip = false;
     handState.openHeld = false;
     this.squeezeCool = Math.max(0, this.squeezeCool - dt);
     this.poseCool = Math.max(0, this.poseCool - dt);
+    this.pinchCool = Math.max(0, this.pinchCool - dt);
 
     if (!this.recognizer || this.video.readyState < 2) {
       handState.tracking = false;
@@ -217,6 +231,8 @@ export class HandControls {
       handState.tracking = false;
       handState.walk = false;
       handState.fistClosed = false;
+      handState.pinch = 0;
+      handState.handDir = 'none';
       handState.gestureLabel = 'none';
       handState.hint = headHint(headPitch) ?? 'Show both hands clearly to the camera.';
       return;
@@ -239,18 +255,45 @@ export class HandControls {
     // movement (velocity) OR a held sideways reach fires a swipe in that
     // direction. Re-arm as soon as the hand slows; a cooldown swallows the
     // natural return stroke so it isn't read as an opposite swipe.
+    // L/R mapping corrected so the on-screen arrow matches the user.
     this.swipeCool = Math.max(0, this.swipeCool - dt);
     const speed = Math.abs(this.panVel);
     const moving = speed >= T.swipeTrigger;
     const reaching = Math.abs(pan) >= T.panHitThreshold;
     if (speed < T.swipeArmBelow) this.panArmed = true;
     if (this.panArmed && this.swipeCool <= 0 && (moving || reaching)) {
-      // midX increasing (panVel>0) ⇒ 'left' (keeps the prior steering mapping).
-      const dir = moving ? (this.panVel > 0 ? -1 : 1) : pan < 0 ? -1 : 1;
-      handState.panHit = dir;
+      const dir = moving ? (this.panVel > 0 ? 1 : -1) : pan < 0 ? 1 : -1;
+      handState.panHit = dir; // -1 = user-left, +1 = user-right
       handState.panHitCount += 1;
       this.panArmed = false;
       this.swipeCool = T.swipeCooldownSec;
+    }
+
+    // Continuous hand direction (corrected + deadzoned) for the Snipper game.
+    handState.handDir = pan > 0.14 ? 'left' : pan < -0.14 ? 'right' : 'none';
+
+    // Pinch / snip (thumb tip 4 ↔ index tip 8), normalized by hand span, with
+    // hysteresis + cooldown. Forgiving thresholds for shaky/partial pinches.
+    let pinchN = Infinity;
+    for (const h of hands) {
+      const thumb = h[4];
+      const index = h[8];
+      const wrist = h[0];
+      const midMcp = h[9];
+      if (!thumb || !index || !wrist || !midMcp) continue;
+      const d = Math.hypot(thumb.x - index.x, thumb.y - index.y);
+      const span = Math.hypot(wrist.x - midMcp.x, wrist.y - midMcp.y) || 0.2;
+      pinchN = Math.min(pinchN, d / span);
+    }
+    if (Number.isFinite(pinchN)) {
+      handState.pinch = clamp(1 - pinchN / 0.9, 0, 1);
+      if (pinchN > T.pinchOpen) this.pinchArmed = true;
+      if (this.pinchArmed && pinchN < T.pinchClose && this.pinchCool <= 0) {
+        handState.snip = true;
+        handState.snipCount += 1;
+        this.pinchArmed = false;
+        this.pinchCool = T.pinchCooldownSec;
+      }
     }
 
     const g = bestGestures(result.gestures, this.fistState === 'closed');

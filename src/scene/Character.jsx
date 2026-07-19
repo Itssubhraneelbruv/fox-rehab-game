@@ -7,6 +7,7 @@ import { CHARACTER, GROUND_Y, CAM_BOUNDS, PROPS, ROUTE } from '../config';
 import { handState } from '../tracking/handControls';
 import {
   STOP_EXERCISES,
+  altPrompt,
   beginStop,
   markExerciseProgress,
   stopState,
@@ -73,8 +74,12 @@ export default function Character({ active = true }) {
   const stuckTime = useRef(0); // how long auto-walk has made no progress
   const lastDist = useRef(Infinity); // last horizontal distance to the target
   const lastSqueezeCount = useRef(0);
+  const lastOpenCount = useRef(0);
+  const lastThumbCount = useRef(0);
+  const lastVictoryCount = useRef(0);
   const lastHeadHitCount = useRef(0);
-  const lastHeadSide = useRef(0);
+  const lastPanHitCount = useRef(0);
+  const lastAltSide = useRef(0);
 
   const { scene, animations } = useGLTF('/character/character.glb');
   const { actions, names } = useAnimations(animations, visual);
@@ -85,9 +90,18 @@ export default function Character({ active = true }) {
   // Spawn stop exercise (floor) before the first 1/2 press.
   useEffect(() => {
     beginStop(0);
-    lastSqueezeCount.current = handState.squeezeCount;
-    lastHeadHitCount.current = handState.headHitCount;
+    syncDrillCounters();
   }, []);
+
+  const syncDrillCounters = () => {
+    lastSqueezeCount.current = handState.squeezeCount;
+    lastOpenCount.current = handState.openCount;
+    lastThumbCount.current = handState.thumbCount;
+    lastVictoryCount.current = handState.victoryCount;
+    lastHeadHitCount.current = handState.headHitCount;
+    lastPanHitCount.current = handState.panHitCount;
+    lastAltSide.current = 0;
+  };
 
   const dims = useMemo(() => {
     const box = new THREE.Box3();
@@ -127,10 +141,11 @@ export default function Character({ active = true }) {
     arrived.current = true;
     const stopIdx = Math.min(routeIdx.current + 1, STOP_EXERCISES.length - 1);
     beginStop(stopIdx);
-    lastSqueezeCount.current = handState.squeezeCount;
-    lastHeadHitCount.current = handState.headHitCount;
+    syncDrillCounters();
     const ex = STOP_EXERCISES[stopIdx];
-    if (ex?.type === 'head') stopState.prompt = 'Nod UP';
+    if (ex?.type === 'head' || ex?.type === 'wave') {
+      stopState.prompt = altPrompt(ex, 'a');
+    }
   };
 
   // Try to advance the guided route with key "1" (level) or "2" (height).
@@ -179,32 +194,66 @@ export default function Character({ active = true }) {
     const exercising = stopState.arrived && !stopState.exerciseDone;
     const hand = handState;
 
-    // Poll fist squeezes / head nods for the current stop drill.
+    // Poll the current stop drill (mixed exercise types).
     if (exercising && active) {
       const ex = STOP_EXERCISES[stopState.stopIndex];
-      if (ex?.type === 'fist') {
-        if (hand.squeezeCount > lastSqueezeCount.current) {
-          // One rep per detected squeeze — never double-count a burst.
-          lastSqueezeCount.current = hand.squeezeCount;
-          markExerciseProgress();
+      const type = ex?.type;
+
+      if (type === 'fist' && hand.squeezeCount > lastSqueezeCount.current) {
+        lastSqueezeCount.current = hand.squeezeCount;
+        markExerciseProgress();
+      } else if (type === 'open' && hand.openCount > lastOpenCount.current) {
+        lastOpenCount.current = hand.openCount;
+        markExerciseProgress();
+      } else if (type === 'thumb' && hand.thumbCount > lastThumbCount.current) {
+        lastThumbCount.current = hand.thumbCount;
+        markExerciseProgress();
+      } else if (type === 'victory' && hand.victoryCount > lastVictoryCount.current) {
+        lastVictoryCount.current = hand.victoryCount;
+        markExerciseProgress();
+      } else if (type === 'hold') {
+        const need = ex.holdSec ?? ex.reps;
+        if (hand.openHeld) stopState.holdAccum += dt;
+        else stopState.holdAccum = Math.max(0, stopState.holdAccum - dt * 0.6);
+        stopState.repsDone = Math.min(
+          stopState.repsNeeded,
+          Math.floor(stopState.holdAccum),
+        );
+        stopState.prompt = `Hold open palms… ${Math.min(need, stopState.holdAccum).toFixed(1)}s / ${need}s`;
+        if (stopState.holdAccum >= need && !stopState.exerciseDone) {
+          stopState.repsDone = stopState.repsNeeded;
+          stopState.exerciseDone = true;
+          stopState.canAdvance = ex.nextKey != null;
+          if (ex.nextKey != null) stopState.advanceRequest = ex.nextKey;
+          else stopState.complete = true;
         }
-      } else if (ex?.type === 'head' && hand.headHitCount > lastHeadHitCount.current) {
+      } else if (type === 'head' && hand.headHitCount > lastHeadHitCount.current) {
         lastHeadHitCount.current = hand.headHitCount;
         const side = hand.headHit;
-        const want = stopState.headPhase === 'up' ? 1 : -1;
-        if (side === want && side !== lastHeadSide.current) {
-          lastHeadSide.current = side;
+        const want = stopState.altPhase === 'a' ? 1 : -1;
+        if (side === want && side !== lastAltSide.current) {
+          lastAltSide.current = side;
           markExerciseProgress();
-          stopState.headPhase = stopState.headPhase === 'up' ? 'down' : 'up';
+          stopState.altPhase = stopState.altPhase === 'a' ? 'b' : 'a';
           if (!stopState.exerciseDone) {
-            stopState.prompt =
-              stopState.headPhase === 'up' ? 'Nod UP' : 'Nod DOWN';
+            stopState.prompt = altPrompt(ex, stopState.altPhase);
+          }
+        }
+      } else if (type === 'wave' && hand.panHitCount > lastPanHitCount.current) {
+        lastPanHitCount.current = hand.panHitCount;
+        const side = hand.panHit;
+        const want = stopState.altPhase === 'a' ? -1 : 1; // left then right
+        if (side === want && side !== lastAltSide.current) {
+          lastAltSide.current = side;
+          markExerciseProgress();
+          stopState.altPhase = stopState.altPhase === 'a' ? 'b' : 'a';
+          if (!stopState.exerciseDone) {
+            stopState.prompt = altPrompt(ex, stopState.altPhase);
           }
         }
       }
     } else {
-      lastSqueezeCount.current = hand.squeezeCount;
-      lastHeadHitCount.current = hand.headHitCount;
+      syncDrillCounters();
     }
 
     // Auto (or HUD) 1/2 — run AFTER the drill so the last rep advances

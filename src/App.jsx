@@ -18,8 +18,8 @@ import { HandControls, handState } from './tracking/handControls';
 import { gameFlow } from './flow/gameFlow';
 import StopHud from './stops/StopHud';
 import ExerciseDemo from './stops/ExerciseDemo';
+import BirdGame from './stops/BirdGame';
 import VictoryScreen from './stops/VictoryScreen';
-import StopInteractives from './scene/StopInteractives';
 import './handHud.css';
 
 // Show collider wireframes (floor/walls). Set false for the clean look.
@@ -155,7 +155,6 @@ export default function App() {
             <Boundaries />
             <Suspense fallback={null}>
               <Props />
-              <StopInteractives />
             </Suspense>
             <Suspense fallback={null}>
               <Character active={playing || phase === 'victory'} />
@@ -189,6 +188,7 @@ export default function App() {
 
       <IntroBanner visible={!freeCam} />
       <ExerciseDemo visible={!freeCam && (phase === 'playing' || phase === 'victory')} />
+      <BirdGame visible={!freeCam && phase === 'playing'} />
       <VictoryScreen visible={!freeCam} />
 
       <aside
@@ -217,7 +217,7 @@ export default function App() {
           {phase === 'intro' ? 'Watch the path from the apple…' : hud.hint}
         </p>
         <ul className="hand-help">
-          <li><b>At stops</b> — demo, then clear the real path obstacle</li>
+          <li><b>At stops</b> — rescue birds by doing the drill</li>
           <li><b>Videos</b> — drop clips in public/media/exercises/</li>
           <li><b>WASD</b> — free roam · <b>C</b> freecam</li>
         </ul>
